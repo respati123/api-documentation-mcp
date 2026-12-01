@@ -1,9 +1,13 @@
 {
-  "name": "api-documentation-mcp",
+  "name": "restriflow-desktop",
   "version": "0.4.2",
   "description": "Command-line and MCP access to the API Documentation desktop app: workspaces, collections, requests, environments, variables, and sending requests",
   "type": "module",
+  "publishConfig": {
+    "registry": "https://registry.respati.web.id/"
+  },
   "bin": {
+    "restriflow-desktop": "dist/index.js",
     "api-documentation-mcp": "dist/index.js",
     "api-documentation": "dist/index.js"
   },

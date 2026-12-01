@@ -33,7 +33,7 @@ export const allCommands: Command[] = [
 
 export function findCommand(id: string): Command {
   const command = allCommands.find((item) => item.id === id)
-  if (!command) throw new Error(`Unknown command "${id}". Run "api-documentation-mcp commands" to list them.`)
+  if (!command) throw new Error(`Unknown command "${id}". Run "restriflow-desktop commands" to list them.`)
   return command
 }
 

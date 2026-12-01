@@ -1,4 +1,4 @@
-# api-documentation-mcp
+# RestriFlow-Desktop (`restriflow-desktop`)
 
 Command-line and MCP access to the API Documentation desktop app. Every command reads and writes the same local workspace database the app uses, so an agent or a script can create workspaces, folders, requests, environments, and variables, and send requests, without anyone clicking through the app. The app picks changes up while it is open.
 
@@ -9,9 +9,9 @@ The desktop app must be installed and opened at least once on this computer.
 ```json
 {
   "mcpServers": {
-    "api-documentation": {
+    "RestriFlow-Desktop": {
       "command": "npx",
-      "args": ["-y", "api-documentation-mcp@latest"]
+      "args": ["-y", "--registry", "https://registry.respati.web.id/", "restriflow-desktop@latest"]
     }
   }
 }
@@ -20,22 +20,22 @@ The desktop app must be installed and opened at least once on this computer.
 For Codex:
 
 ```
-codex mcp add api-documentation -- npx -y api-documentation-mcp@latest
+codex mcp add RestriFlow-Desktop -- npx -y --registry https://registry.respati.web.id/ restriflow-desktop@latest
 ```
 
 Requires Node.js 22 or newer. Start with `list_commands` to see every command and its parameters.
 
-The `npx` form above installs the latest published version. For local development, run `npm run build`, then start `node dist/index.js`.
+The `npx` form above installs the latest published version from the Verdaccio registry (`https://registry.respati.web.id/`). For local development, run `npm run build`, then start `node dist/index.js`.
 
 ## Use from the command line
 
 ```
-api-documentation-mcp commands                       # every command, read-only or write, destructive or not
-api-documentation-mcp commands --json --filter env   # JSON, filtered
-api-documentation-mcp call workspace.list
-api-documentation-mcp call workspace.create '{"name":"Payments"}'
-api-documentation-mcp run script.json                # JSON array or JSON lines of {"command","params"}
-cat steps.jsonl | api-documentation-mcp run -        # from stdin
+restriflow-desktop commands                       # every command, read-only or write, destructive or not
+restriflow-desktop commands --json --filter env   # JSON, filtered
+restriflow-desktop call workspace.list
+restriflow-desktop call workspace.create '{"name":"Payments"}'
+restriflow-desktop run script.json                # JSON array or JSON lines of {"command","params"}
+cat steps.jsonl | restriflow-desktop run -        # from stdin
 ```
 
 `run` executes steps in order and prints one JSON line per step. A failed step is reported and the run continues. Exit code is 1 when any step failed.
