@@ -4,6 +4,7 @@ export const guideText = `# API Documentation: how to build and change the works
 Read this before any change. It sets how requests, variables, folders, and docs are made, so the result matches the API's real flows.
 
 ## 0. Start every task the same way
+0. Name the workspace before any change. Call workspace_list, then ask the user which workspace to use, and wait for the answer. Never assume a workspace, not even the default "My workspace" or the one used in an earlier step. Confirm the workspace name in the preview, and use only the id the user chose.
 1. Call list_commands for the parameters and whether a command is read-only or destructive.
 2. Read what exists first: workspace_list, tree_get, request_search, and request_get. Never create something that already exists under another name.
 3. Read the variables that are already there with variable_get before you add one. Reuse a name that exists.
@@ -94,7 +95,7 @@ Each endpoint's Docs tab covers only that endpoint. Put the flow overview in the
 - Names that start with "response." cannot be used for variables.
 
 ## 9. Limits
-- Cloud workspaces are read-only over MCP. Changes to a cloud copy are made in the desktop app.
+- Edits to a cloud workspace change only this device's local copy until the desktop app pushes them. Creating or deleting a cloud workspace is done in the desktop app.
 - Viewer workspaces refuse writes.
 - Secret values are never returned. environment_list shows them as <secret>.
 `

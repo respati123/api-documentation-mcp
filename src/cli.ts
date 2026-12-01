@@ -2,14 +2,14 @@ import { readFileSync } from 'node:fs'
 import { allCommands, executeCommand } from './commands/index.js'
 import { describeCommand } from './registry.js'
 
-const usage = `api-documentation-mcp: drive the API Documentation desktop app from the command line or an AI agent
+const usage = `restriflow-desktop: drive the API Documentation desktop app from the command line or an AI agent
 
 USAGE:
-  api-documentation-mcp commands [--json] [--filter TEXT]   list every command and its parameters
-  api-documentation-mcp call <command> [json-params]        run one command, print its JSON result
-  api-documentation-mcp run <script.json|-> [--json]        run a JSON array or JSON lines of {"command", "params"}
-  api-documentation-mcp mcp                                 start the MCP server (stdio); also the default with no arguments
-  api-documentation-mcp help
+  restriflow-desktop commands [--json] [--filter TEXT]   list every command and its parameters
+  restriflow-desktop call <command> [json-params]        run one command, print its JSON result
+  restriflow-desktop run <script.json|-> [--json]        run a JSON array or JSON lines of {"command", "params"}
+  restriflow-desktop mcp                                 start the MCP server (stdio); also the default with no arguments
+  restriflow-desktop help
 
 Commands read and write the app's local workspace database. Keep the desktop app open to see changes live.
 Destructive commands need "confirm": true, and collection writes that go through changes.preview need changes.apply.`
@@ -79,7 +79,7 @@ export async function runCli(args: string[]): Promise<void> {
   if (name === 'commands') return listCommands(rest)
   if (name === 'call') {
     const [command, params] = rest
-    if (!command) throw new Error('call needs a command id. Run "api-documentation-mcp commands" to list them.')
+    if (!command) throw new Error('call needs a command id. Run "restriflow-desktop commands" to list them.')
     return printJson(await executeCommand(command, parseParams(params)))
   }
   if (name === 'run') return runScript(rest.find((item) => !item.startsWith('--')))

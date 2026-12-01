@@ -1,10 +1,10 @@
-name: Publish api-documentation-mcp
+name: Publish restriflow-desktop
 
-# Publishes api-documentation-mcp to two registries: npm, and the private Verdaccio registry at registry.respati.web.id.
-# - Push to main: publishes to each registry only when the version in package.json is not there yet. Otherwise it does nothing.
-# - Push a tag vX.Y.Z: publishes that version. The tag must match package.json, and the version must be new on at least one registry.
+# Publishes restriflow-desktop to the private Verdaccio registry at registry.respati.web.id.
+# - Push to main: publishes only when the version in package.json is not there yet. Otherwise it does nothing.
+# - Push a tag vX.Y.Z: publishes that version. The tag must match package.json, and the version must be new on Verdaccio.
 # - Manually: same as a push to main.
-# Auth uses the NPM_TOKEN secret (npm) and the VERDACCIO_TOKEN secret (Verdaccio).
+# Auth uses the VERDACCIO_TOKEN secret.
 on:
   push:
     branches:
@@ -32,7 +32,6 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-          registry-url: https://registry.npmjs.org
 
       - run: npm ci
 
@@ -46,17 +45,11 @@ jobs:
             exit 1
           fi
 
-      - name: Check whether this version is already on each registry
+      - name: Check whether this version is already on Verdaccio
         id: exists
         run: |
           VERSION=$(node -p "require('./package.json').version")
           NAME=$(node -p "require('./package.json').name")
-          if npm view "$NAME@$VERSION" version --registry https://registry.npmjs.org/ >/dev/null 2>&1; then
-            echo "npm=true" >> "$GITHUB_OUTPUT"
-            echo "$NAME@$VERSION is already on npm."
-          else
-            echo "npm=false" >> "$GITHUB_OUTPUT"
-          fi
           if npm view "$NAME@$VERSION" version --registry "$VERDACCIO_REGISTRY" >/dev/null 2>&1; then
             echo "verdaccio=true" >> "$GITHUB_OUTPUT"
             echo "$NAME@$VERSION is already on Verdaccio."
@@ -64,18 +57,18 @@ jobs:
             echo "verdaccio=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Refuse a tag for a version that is already published everywhere
-        if: startsWith(github.ref, 'refs/tags/v') && steps.exists.outputs.npm == 'true' && steps.exists.outputs.verdaccio == 'true'
+      - name: Refuse a tag for a version that is already published
+        if: startsWith(github.ref, 'refs/tags/v') && steps.exists.outputs.verdaccio == 'true'
         run: |
-          echo "The tag names a version that is already on npm and Verdaccio. Bump the version in package.json first."
+          echo "The tag names a version that is already on Verdaccio. Bump the version in package.json first."
           exit 1
 
       - run: npm run typecheck
-        if: steps.exists.outputs.npm == 'false' || steps.exists.outputs.verdaccio == 'false'
+        if: steps.exists.outputs.verdaccio == 'false'
       - run: npm test
-        if: steps.exists.outputs.npm == 'false' || steps.exists.outputs.verdaccio == 'false'
+        if: steps.exists.outputs.verdaccio == 'false'
       - run: npm run build
-        if: steps.exists.outputs.npm == 'false' || steps.exists.outputs.verdaccio == 'false'
+        if: steps.exists.outputs.verdaccio == 'false'
 
       - name: Publish to Verdaccio
         if: steps.exists.outputs.verdaccio == 'false'
@@ -86,9 +79,3 @@ jobs:
           HOST=$(echo "$VERDACCIO_REGISTRY" | sed -E 's#^https?:##')
           printf '%s\n' "${HOST}:_authToken=${VERDACCIO_TOKEN}" > "$NPMRC"
           npm publish --access public --registry "$VERDACCIO_REGISTRY" --userconfig "$NPMRC"
-
-      - name: Publish to npm
-        if: steps.exists.outputs.npm == 'false'
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm publish --access public
