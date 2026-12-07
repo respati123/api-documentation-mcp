@@ -14,9 +14,9 @@ export const changeCommands = [
   defineCommand({
     id: 'changes.preview',
     group: 'changes',
-    title: 'Preview collection changes',
+    title: 'Preview collection changes (folders and requests)',
     description:
-      'Validate a batch of collection operations and return sanitized before/after data without changing anything. Show the preview to the user, then call changes.apply only after they approve it.',
+      'The way to create, rename, move, or delete folders and requests in a collection. Actions: create_folder, rename_folder, create_request, update_request, move_node, deprecate_request, delete_node. Validates the batch and returns sanitized before/after data without changing anything. Show the preview to the user, then call changes.apply only after they approve it.',
     params: z.object({ workspaceId: z.string().min(1), operations: z.array(operationSchema).min(1).max(100) }),
     readOnly: true,
     run: ({ workspaceId: id, operations }) => {
