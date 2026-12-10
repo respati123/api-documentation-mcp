@@ -77,6 +77,8 @@ jobs:
         if: steps.exists.outputs.verdaccio == 'false'
         env:
           VERDACCIO_TOKEN: ${{ secrets.VERDACCIO_TOKEN }}
+          # npm publish runs the build again (prepack), and it needs the production portal.
+          PORTAL_URL: https://docs.respati.web.id
         run: |
           NPMRC="$RUNNER_TEMP/verdaccio.npmrc"
           HOST=$(echo "$VERDACCIO_REGISTRY" | sed -E 's#^https?:##')
