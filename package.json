@@ -32,8 +32,8 @@
     "test": "esbuild src/test/commands.test.ts src/test/guide.test.ts src/test/saved-responses.test.ts src/test/cloud.test.ts --bundle --platform=node --format=esm --target=node22 --outdir=.test-out --out-extension:.js=.mjs --log-level=warning && node --test .test-out/commands.test.mjs .test-out/guide.test.mjs .test-out/saved-responses.test.mjs .test-out/cloud.test.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.1",
-    "zod": "^3.25.76"
+    "@modelcontextprotocol/server": "^2.4.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",

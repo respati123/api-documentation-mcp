@@ -1,5 +1,5 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
+import { McpServer } from '@modelcontextprotocol/server'
+import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'
 import { allCommands, executeCommand } from './commands/index.js'
 import { describeCommand } from './registry.js'
 import { mcpCommands, missingTargetConfirmation, missingVariableRevision } from './mcp-surface.js'
@@ -33,7 +33,7 @@ export async function startMcpServer(): Promise<void> {
       {
         title,
         description,
-        inputSchema: command.params.shape,
+        inputSchema: command.params,
         annotations: { readOnlyHint: command.readOnly, destructiveHint: command.destructive, openWorldHint: command.id === 'request.send' },
       },
       async (params: unknown) => {

@@ -6,21 +6,21 @@ export type Command = {
   group: string
   title: string
   description: string
-  params: z.AnyZodObject
+  params: z.ZodObject<z.ZodRawShape>
   readOnly: boolean
   destructive: boolean
   run: (rawInput: unknown) => unknown | Promise<unknown>
 }
 
 // Turns zod issues into one readable line per field, so the agent or user sees what to fix.
-function parseInput<S extends z.AnyZodObject>(schema: S, rawInput: unknown): z.infer<S> {
+function parseInput<S extends z.ZodObject<z.ZodRawShape>>(schema: S, rawInput: unknown): z.infer<S> {
   const result = schema.safeParse(rawInput ?? {})
   if (result.success) return result.data
   const lines = result.error.issues.map((issue) => `${issue.path.join('.') || 'params'}: ${issue.message}`)
   throw new Error(`Invalid parameters: ${lines.join('; ')}`)
 }
 
-export function defineCommand<S extends z.AnyZodObject>(definition: {
+export function defineCommand<S extends z.ZodObject<z.ZodRawShape>>(definition: {
   id: string
   group: string
   title: string
@@ -44,26 +44,34 @@ export function defineCommand<S extends z.AnyZodObject>(definition: {
 
 export type ParamInfo = { name: string; type: string; required: boolean; description?: string }
 
-function unwrap(schema: z.ZodTypeAny): z.ZodTypeAny {
+// zod 4 keeps each schema's definition on _zod.def: optional, default, and nullable wrap an innerType, and a transform is a pipe
+// whose input is `in`. The names below match what the documentation shows, so the agent sees the same types as before.
+type Definition = { type: string; innerType?: z.ZodType; in?: z.ZodType; discriminator?: string }
+
+function definitionOf(schema: z.ZodType): Definition {
+  return (schema as unknown as { _zod: { def: Definition } })._zod.def
+}
+
+function unwrap(schema: z.ZodType): z.ZodType {
   let current = schema
   for (let depth = 0; depth < 10; depth += 1) {
-    const def = current._def as { innerType?: z.ZodTypeAny; schema?: z.ZodTypeAny }
+    const def = definitionOf(current)
     if (def.innerType) current = def.innerType
-    else if (def.schema) current = def.schema
+    else if (def.type === 'pipe' && def.in) current = def.in
     else break
   }
   return current
 }
 
-function typeName(schema: z.ZodTypeAny): string {
-  const inner = unwrap(schema)
-  const kind = (inner._def as { typeName?: string }).typeName ?? 'unknown'
-  return kind.replace(/^Zod/, '').toLowerCase()
+function typeName(schema: z.ZodType): string {
+  const def = definitionOf(unwrap(schema))
+  if (def.type === 'union' && def.discriminator) return 'discriminatedunion'
+  return def.type.toLowerCase()
 }
 
-export function describeParams(schema: z.AnyZodObject): ParamInfo[] {
+export function describeParams(schema: z.ZodObject<z.ZodRawShape>): ParamInfo[] {
   return Object.entries(schema.shape).map(([name, field]) => {
-    const field_ = field as z.ZodTypeAny
+    const field_ = field as z.ZodType
     return {
       name,
       type: typeName(field_),
