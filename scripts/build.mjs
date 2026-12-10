@@ -10,6 +10,10 @@ function portalFromEnvFile() {
 }
 
 const portal = process.env.PORTAL_URL || portalFromEnvFile()
+if (!portal && process.env.CI) {
+  console.error('PORTAL_URL is not set. A CI build must not fall back to local development.')
+  process.exit(1)
+}
 if (!portal) {
   console.warn('PORTAL_URL is not set in .env: the build falls back to http://localhost:5176 for local development.')
 }

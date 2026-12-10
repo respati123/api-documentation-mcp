@@ -69,6 +69,9 @@ jobs:
         if: steps.exists.outputs.verdaccio == 'false'
       - run: npm run build
         if: steps.exists.outputs.verdaccio == 'false'
+        env:
+          # .env is not in git, so the production portal is set here. The build refuses to run without it on CI.
+          PORTAL_URL: https://docs.respati.web.id
 
       - name: Publish to Verdaccio
         if: steps.exists.outputs.verdaccio == 'false'
