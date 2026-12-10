@@ -1,6 +1,6 @@
-# RestriFlow-Desktop (`restriflow-desktop`)
+# RestriFlow (`restriflow`)
 
-Command-line and MCP access to the API Documentation desktop app. Every command reads and writes the same local workspace database the app uses, so an agent or a script can create workspaces, folders, requests, environments, and variables, and send requests, without anyone clicking through the app. The app picks changes up while it is open.
+Command-line and MCP access to the API Documentation desktop app (`restriflow desktop ...`) and to RestriFlow cloud (`restriflow cloud ...`). Every command reads and writes the same local workspace database the app uses, so an agent or a script can create workspaces, folders, requests, environments, and variables, and send requests, without anyone clicking through the app. The app picks changes up while it is open.
 
 The desktop app must be installed and opened at least once on this computer.
 
@@ -39,6 +39,21 @@ cat steps.jsonl | restriflow-desktop run -        # from stdin
 ```
 
 `run` executes steps in order and prints one JSON line per step. A failed step is reported and the run continues. Exit code is 1 when any step failed.
+
+## RestriFlow cloud
+
+Sign in once through the browser, then run the cloud tools from the same command. The sign-in is a session of your account, and it has every tool your roles allow.
+
+```
+restriflow cloud login                       # opens the portal sign-in in the browser
+restriflow cloud tools                       # every tool this sign-in can run
+restriflow cloud call workspaces_list '{}'   # run one tool, print its JSON result
+restriflow cloud logout                      # forget the sign-in on this machine
+```
+
+The portal address is built in (`src/cloud/config.ts`). Set `RESTRIFLOW_SERVER` to test against another portal. The sign-in is kept in `~/.config/restriflow/cloud.json` with owner-only permissions. Set `RESTRIFLOW_CONFIG_DIR` to use another folder.
+
+Without a sign-in, cloud commands stop with "Not signed in". Sessions stay listed in the portal until they are revoked there.
 
 ## Data location
 

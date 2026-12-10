@@ -1,0 +1,29 @@
+// Bundles the CLI and MCP server for Node 22. The portal address comes from PORTAL_URL in .env (or the environment) and is
+// written into the bundle, so a published build knows where to sign in without a flag.
+import { chmodSync, existsSync, readFileSync } from 'node:fs'
+import { build } from 'esbuild'
+
+function portalFromEnvFile() {
+  if (!existsSync('.env')) return undefined
+  const line = readFileSync('.env', 'utf8').split('\n').find((text) => text.startsWith('PORTAL_URL='))
+  return line?.slice('PORTAL_URL='.length).trim() || undefined
+}
+
+const portal = process.env.PORTAL_URL || portalFromEnvFile()
+if (!portal) {
+  console.warn('PORTAL_URL is not set in .env: the build falls back to http://localhost:5176 for local development.')
+}
+
+await build({
+  entryPoints: ['src/index.ts'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  target: 'node22',
+  outfile: 'dist/index.js',
+  banner: { js: '#!/usr/bin/env node' },
+  define: { __PORTAL_URL__: JSON.stringify(portal ?? '') },
+  logLevel: 'warning',
+})
+chmodSync('dist/index.js', 0o755)
+console.log(`built dist/index.js with portal ${portal ?? 'localhost (fallback)'}`)
