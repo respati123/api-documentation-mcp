@@ -44,6 +44,24 @@ describe('cloud sign-in', () => {
     assert.equal(await pending, 'session-token-1')
   })
 
+  it('closes its listener and every connection once the sign-in is received, so the command can exit', async () => {
+    let opened = ''
+    const pending = signIn(new URL('https://portal.test'), (url) => {
+      opened = url
+    })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const link = new URL(opened)
+    const redirect = new URL(link.searchParams.get('redirect') ?? '')
+    const box = sealLikePortal(link.searchParams.get('pk') ?? '', 'session-token-3')
+    // The browser keeps its connection open after the page loads, as it does in practice.
+    const answer = await fetch(`${redirect.href}?state=${encodeURIComponent(link.searchParams.get('desktopLoginState') ?? '')}&box=${box}`)
+    assert.equal(await answer.text(), 'Signed in successfully. You can close this tab and return to the terminal.')
+    assert.equal(await pending, 'session-token-3')
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    assert.equal(process.getActiveResourcesInfo().includes('TCPServerWrap'), false)
+    assert.equal(process.getActiveResourcesInfo().includes('TCPSocketWrap'), false)
+  })
+
   it('refuses a callback whose state does not match this attempt', async () => {
     let opened = ''
     const pending = signIn(new URL('https://portal.test'), (url) => {

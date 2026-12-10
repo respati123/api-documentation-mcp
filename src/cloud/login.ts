@@ -17,6 +17,8 @@ export async function signIn(portal: URL, onUrl: (url: string) => void, timeoutM
     const finish = (error: Error | null, token = '') => {
       clearTimeout(timer)
       server.close()
+      // Browsers keep the callback connection open, and close() waits for it.
+      server.closeAllConnections()
       if (error) reject(error)
       else resolve(token)
     }
@@ -43,7 +45,7 @@ export async function signIn(portal: URL, onUrl: (url: string) => void, timeoutM
         finish(new Error('The sign-in could not be opened.'))
         return
       }
-      response.writeHead(200, { 'content-type': 'text/plain' }).end('Signed in. You can close this tab and return to the terminal.')
+      response.writeHead(200, { 'content-type': 'text/plain' }).end('Signed in successfully. You can close this tab and return to the terminal.')
       finish(null, token)
     })
 
