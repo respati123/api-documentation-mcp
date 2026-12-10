@@ -1,6 +1,6 @@
 {
   "name": "restriflow",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "description": "RestriFlow command line and MCP: the desktop app (workspaces, collections, requests, environments, variables) and RestriFlow cloud (sign in, then run its tools)",
   "type": "module",
   "publishConfig": {
@@ -26,7 +26,7 @@
     "cli"
   ],
   "scripts": {
-    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/index.js --banner:js=\"#!/usr/bin/env node\" --log-level=warning && node -e \"require('fs').chmodSync('dist/index.js', 0o755)\"",
+    "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "prepack": "npm run build",
     "test": "esbuild src/test/commands.test.ts src/test/guide.test.ts src/test/saved-responses.test.ts src/test/cloud.test.ts --bundle --platform=node --format=esm --target=node22 --outdir=.test-out --out-extension:.js=.mjs --log-level=warning && node --test .test-out/commands.test.mjs .test-out/guide.test.mjs .test-out/saved-responses.test.mjs .test-out/cloud.test.mjs"
