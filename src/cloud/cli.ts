@@ -42,7 +42,7 @@ export async function runCloud(args: string[]): Promise<void> {
       openInBrowser(url)
     })
     writeCredentials({ server: portal.origin, token, device: hostname() })
-    process.stdout.write('Signed in.\n')
+    process.stdout.write('Signed in successfully.\n')
     return
   }
   if (command === 'logout') {
