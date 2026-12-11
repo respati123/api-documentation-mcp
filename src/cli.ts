@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { confirm, select } from '@inquirer/prompts'
 import { allCommands, executeCommand } from './commands/index.js'
+import { guideText } from './guide.js'
 import { describeCommand } from './registry.js'
 
 const usage = `restriflow-desktop: drive the API Documentation desktop app from the command line or an AI agent
@@ -8,6 +9,7 @@ const usage = `restriflow-desktop: drive the API Documentation desktop app from 
 USAGE:
   restriflow-desktop tools [--json] [--filter TEXT]      list every tool (command) and its parameters, same as "commands"
   restriflow-desktop commands [--json] [--filter TEXT]   list every command and its parameters
+  restriflow-desktop guide                               print the guide: how to build and change a workspace, read before any change
   restriflow-desktop call <command> [json-params]        run one command, print its JSON result
   restriflow-desktop run <script.json|-> [--json]        run a JSON array or JSON lines of {"command", "params"}
   restriflow-desktop mcp                                 start the MCP server (stdio); also the default with no arguments
@@ -106,6 +108,7 @@ export async function runCli(args: string[]): Promise<void> {
   const [name, ...rest] = args
   if (name === 'help' || name === '--help' || name === '-h') return void process.stdout.write(`${usage}\n`)
   if (name === 'commands' || name === 'tools') return listCommands(rest)
+  if (name === 'guide') return void process.stdout.write(`${guideText}\n`)
   if (name === 'call') return printJson(await callCommand(rest))
   if (name === 'run') return runScript(rest.find((item) => !item.startsWith('--')))
   throw new Error(`Unknown subcommand "${name}".\n\n${usage}`)
