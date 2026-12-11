@@ -51,6 +51,14 @@ describe('guide text', () => {
     assert.match(guideText, /Top level: one folder per service/)
   })
 
+  it('sets the documentation headings, requires reading the code, and keeps history when replacing docs', () => {
+    const headings = ['Summary', 'How it works', 'Request body', 'Data', 'Cache, storage, and services', 'Response fields', 'Errors', 'Related', 'Unknown', 'Source']
+    const positions = headings.map((heading) => guideText.indexOf(`\n## ${heading}\n`))
+    assert.ok(positions.every((position, index) => position > (positions[index - 1] ?? 0)), 'headings are missing or out of order')
+    assert.match(guideText, /Read the code first/)
+    assert.match(guideText, /commit the current state with sync_commit/)
+  })
+
   it('is written in English, and so are the command titles and descriptions', () => {
     assert.doesNotMatch(guideText, indonesianWords)
     for (const command of allCommands) {

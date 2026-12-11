@@ -54,6 +54,10 @@ restriflow desktop call changes.preview '{"workspaceId":"<id>","operations":[{"a
 
 A new folder has no usable id until it is applied. To add requests to a new folder, preview and apply the folder first, read its id with `tree.get`, then preview the requests. Tell the user about both steps at the start. A preview is valid for 10 minutes.
 
+## Documentation
+
+When you create or change a request, or the user asks for better docs, follow sections 5 and 5a of the guide: read the backend code first, write in English, and commit before and after replacing existing docs so the history keeps the old text.
+
 ## Commit, pull, and push
 
 Follow section 8c of the guide. In short:
