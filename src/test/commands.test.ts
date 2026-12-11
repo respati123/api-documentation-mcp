@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -201,6 +201,22 @@ describe('changes preview and apply', () => {
     const stale = (await run('changes.preview', { workspaceId, operations: [{ action: 'create_folder', parentId: null, name: 'Stale' }] })) as { previewId: string }
     await run('folder.create', { workspaceId, parentId: null, name: 'Newer edit' })
     await assert.rejects(run('changes.apply', { previewId: stale.previewId }), /changed after this preview/)
+  })
+
+  it('keeps a preview on disk for the next process, private, until it is applied or expires', async () => {
+    const preview = async (name: string) => {
+      const { previewId } = (await run('changes.preview', { workspaceId, operations: [{ action: 'create_folder', parentId: null, name }] })) as { previewId: string }
+      return { previewId, path: join(dataDir, 'change-previews', `${previewId}.json`) }
+    }
+    const applied = await preview('On disk')
+    if (process.platform !== 'win32') assert.equal(statSync(applied.path).mode & 0o777, 0o600)
+    await run('changes.apply', { previewId: applied.previewId })
+    assert.equal(existsSync(applied.path), false)
+
+    const expired = await preview('Expired')
+    writeFileSync(expired.path, JSON.stringify({ ...JSON.parse(readFileSync(expired.path, 'utf8')), expiresAt: 0 }))
+    await assert.rejects(run('changes.apply', { previewId: expired.previewId }), /expired or was not found/)
+    await assert.rejects(run('changes.apply', { previewId: '../workspace' }), /Invalid parameters/)
   })
 
   it('refuses writes to a viewer workspace', async () => {

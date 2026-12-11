@@ -1,6 +1,6 @@
 ---
 name: restriflow-desktop
-description: Use the RestriFlow desktop command line (restriflow desktop) to read and change the local API collections of the RestriFlow desktop app: workspaces, folders, requests, environments, and variables. Use when the user asks you to work on their API collections, requests, environments, or variables in the desktop app. Not for RestriFlow cloud (planning, issues, sprints, releases), which uses restriflow cloud.
+description: Use the RestriFlow desktop command line (restriflow desktop) to read and change the local API collections of the RestriFlow desktop app (workspaces, folders, requests, environments, and variables). Use when the user asks you to work on their API collections, requests, environments, or variables in the desktop app. Not for RestriFlow cloud (planning, issues, sprints, releases), which uses restriflow cloud.
 ---
 
 # RestriFlow desktop from the command line
@@ -31,7 +31,28 @@ Rules for calling:
 3. Read variables with `variable.get` before you add one. Reuse a name that exists.
 4. Every change to folders or requests goes through `changes.preview`. Show the preview in your answer: the workspace, the full path of each item, the before and after of each changed field, and what a deletion removes. Then ask the user to approve that exact preview, and stop.
 5. Call `changes.apply` with the `previewId` only in a later turn, after the user has approved that exact preview. Never apply in the same turn as the preview. If the workspace changed after the preview, `changes.apply` refuses it: preview again.
-6. A destructive command (such as `workspace.delete`, `environment.delete`, `variable.delete`, or `changes.apply` with deletions) needs `"confirm": true` in its JSON. Add it only after the user has explicitly approved that action in this chat.
+6. Never use the direct write commands `folder.create`, `folder.rename`, `folder.delete`, `request.create`, `request.update`, `request.duplicate`, `request.deprecate`, or `request.delete`. They skip the preview.
+7. Deleting needs a flag in the JSON: `"confirmDelete": true` for `changes.apply` when the preview says `deletesItems`, and `"confirm": true` for commands that list a `confirm` parameter. Add it only after the user has explicitly approved that deletion in this chat.
+
+## Operations for changes.preview
+
+`changes.preview` takes `workspaceId` and `operations`, a list of objects with an `action`:
+
+- `create_folder`: `parentId` (null for the top level), `name`
+- `create_request`: `parentId`, `request` with `name`, `method`, `url`, and optionally `auth`, `headers`, `params`, `pathParams`, `body`, `bodyMode`, `documentation`, `responses`
+- `update_request`: `requestId`, `patch` with only the fields that change
+- `rename_folder`: `folderId`, `name`
+- `move_node`: `nodeId`, `parentId`, optional `index`
+- `deprecate_request`: `requestId`, optional `reason`
+- `delete_node`: `nodeId`
+
+Example:
+
+```
+restriflow desktop call changes.preview '{"workspaceId":"<id>","operations":[{"action":"create_request","parentId":"<folder id>","request":{"name":"Health Check","method":"GET","url":"{{baseUrl}}/health","auth":{"type":"none"},"documentation":"...","responses":[{"statusCode":"200","description":"Healthy","content":[{"mediaType":"application/json","schema":"","example":"{\"status\":\"ok\"}"}]}]}}]}'
+```
+
+A new folder has no usable id until it is applied. To add requests to a new folder, preview and apply the folder first, read its id with `tree.get`, then preview the requests. Tell the user about both steps at the start. A preview is valid for 10 minutes.
 
 ## Secrets
 
