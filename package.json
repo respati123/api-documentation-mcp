@@ -1,6 +1,6 @@
 {
   "name": "restriflow",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "RestriFlow command line and MCP: the desktop app (workspaces, collections, requests, environments, variables) and RestriFlow cloud (sign in, then run its tools)",
   "type": "module",
   "publishConfig": {
@@ -29,7 +29,7 @@
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "prepack": "npm run build",
-    "test": "esbuild src/test/commands.test.ts src/test/guide.test.ts src/test/saved-responses.test.ts src/test/store.test.ts src/test/cloud.test.ts --bundle --platform=node --format=esm --target=node22 --outdir=.test-out --out-extension:.js=.mjs --log-level=warning && node --test .test-out/commands.test.mjs .test-out/guide.test.mjs .test-out/saved-responses.test.mjs .test-out/store.test.mjs .test-out/cloud.test.mjs"
+    "test": "esbuild src/test/commands.test.ts src/test/guide.test.ts src/test/saved-responses.test.ts src/test/store.test.ts src/test/update.test.ts src/test/cloud.test.ts --bundle --platform=node --format=esm --target=node22 --outdir=.test-out --out-extension:.js=.mjs --log-level=warning && node --test .test-out/commands.test.mjs .test-out/guide.test.mjs .test-out/saved-responses.test.mjs .test-out/store.test.mjs .test-out/update.test.mjs .test-out/cloud.test.mjs"
   },
   "dependencies": {
     "@inquirer/prompts": "^9.0.0",

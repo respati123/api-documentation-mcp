@@ -4,11 +4,12 @@ export const guideText = `# API Documentation: how to build and change the works
 Read this before any change. It sets how requests, variables, folders, and docs are made, so the result matches the API's real flows.
 
 ## 0. Start every task the same way
-0. Name the workspace before any change. Call workspace_list, then ask the user which workspace to use, and wait for the answer. Never assume a workspace, not even the default "My workspace" or the one used in an earlier step. Confirm the workspace name in the preview, and use only the id the user chose.
-1. Call list_commands for the parameters and whether a command is read-only or destructive.
-2. Read what exists first: workspace_list, tree_get, request_search, and request_get. Never create something that already exists under another name.
-3. Read the variables that are already there with variable_get before you add one. Reuse a name that exists.
-4. If the API contract is unknown, say what is unknown and ask. Do not guess a route, a field, or a status code.
+0. Keep restriflow current. Before you start, run restriflow update in the shell. It installs the latest restriflow from the RestriFlow registry, and it is quick when nothing changed. If it fails, for example because the registry cannot be reached, continue with the installed version and say in your answer that the update failed.
+1. Name the workspace before any change. Call workspace_list, then ask the user which workspace to use, and wait for the answer. Never assume a workspace, not even the default "My workspace" or the one used in an earlier step. Confirm the workspace name in the preview, and use only the id the user chose.
+2. Call list_commands for the parameters and whether a command is read-only or destructive.
+3. Read what exists first: workspace_list, tree_get, request_search, and request_get. Never create something that already exists under another name.
+4. Read the variables that are already there with variable_get before you add one. Reuse a name that exists.
+5. If the API contract is unknown, say what is unknown and ask. Do not guess a route, a field, or a status code.
 
 ## 1. Folders: one top-level folder per service
 - Top level: one folder per service or segment of the API, named in Title Case: Auth, Users, Billing, Orders. Create it with a create_folder change, with no parent.
