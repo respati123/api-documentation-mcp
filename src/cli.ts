@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs'
+import { confirm, select } from '@inquirer/prompts'
 import { allCommands, executeCommand } from './commands/index.js'
 import { describeCommand } from './registry.js'
 
 const usage = `restriflow-desktop: drive the API Documentation desktop app from the command line or an AI agent
 
 USAGE:
+  restriflow-desktop tools [--json] [--filter TEXT]      list every tool (command) and its parameters, same as "commands"
   restriflow-desktop commands [--json] [--filter TEXT]   list every command and its parameters
   restriflow-desktop call <command> [json-params]        run one command, print its JSON result
   restriflow-desktop run <script.json|-> [--json]        run a JSON array or JSON lines of {"command", "params"}
@@ -73,15 +75,38 @@ async function runScript(path: string | undefined): Promise<void> {
   if (failures) process.exitCode = 1
 }
 
+// In a terminal, a missing command id is picked from a list, and a destructive command asks before it runs.
+// Scripts (no terminal) keep the plain behavior: the id is required and "confirm" must be in the JSON.
+async function callCommand(args: string[]): Promise<unknown> {
+  const [picked, params] = args
+  const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY)
+  const id = picked ?? (interactive ? await pickCommand() : undefined)
+  if (!id) throw new Error('call needs a command id. Run "restriflow desktop tools" to list them.')
+  const command = allCommands.map(describeCommand).find((item) => item.id === id)
+  let input = parseParams(params)
+  if (command?.destructive && interactive) {
+    const ok = await confirm({ message: `Run ${id}? It changes data in the desktop app.`, default: false })
+    if (!ok) throw new Error('Cancelled.')
+    if (command.params.some((param) => param.name === 'confirm')) {
+      input = { ...(typeof input === 'object' && input !== null ? input : {}), confirm: true }
+    }
+  }
+  return executeCommand(id, input)
+}
+
+async function pickCommand(): Promise<string> {
+  return select({
+    message: 'Which command do you want to run?',
+    choices: allCommands.map(describeCommand).map((command) => ({ name: `${command.id}  ${command.title}`, value: command.id, description: command.description })),
+    pageSize: 12,
+  })
+}
+
 export async function runCli(args: string[]): Promise<void> {
   const [name, ...rest] = args
   if (name === 'help' || name === '--help' || name === '-h') return void process.stdout.write(`${usage}\n`)
-  if (name === 'commands') return listCommands(rest)
-  if (name === 'call') {
-    const [command, params] = rest
-    if (!command) throw new Error('call needs a command id. Run "restriflow-desktop commands" to list them.')
-    return printJson(await executeCommand(command, parseParams(params)))
-  }
+  if (name === 'commands' || name === 'tools') return listCommands(rest)
+  if (name === 'call') return printJson(await callCommand(rest))
   if (name === 'run') return runScript(rest.find((item) => !item.startsWith('--')))
   throw new Error(`Unknown subcommand "${name}".\n\n${usage}`)
 }
