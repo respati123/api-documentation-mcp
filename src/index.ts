@@ -46,7 +46,8 @@ program
   .command('install')
   .description('install the RestriFlow skills for claude, codex, gemini or agents (~/.agents)')
   .option('-a, --agent <names>', 'comma separated: claude,codex,gemini,agents (asks when omitted)')
-  .action((options: { agent?: string }) => runSkillInstall(options.agent))
+  .option('-s, --scope <scope>', 'global (user folder) or project (current folder); asks when omitted, global in scripts')
+  .action((options: { agent?: string; scope?: string }) => runSkillInstall(options.agent, options.scope))
 
 program
   .command('mcp')

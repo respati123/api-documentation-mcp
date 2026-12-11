@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { checkbox } from '@inquirer/prompts'
+import { checkbox, select } from '@inquirer/prompts'
 
 const skillNames = ['restriflow-desktop', 'restriflow-cloud']
 
@@ -13,6 +13,13 @@ export function skillRoots(home = homedir(), env: NodeJS.ProcessEnv = process.en
     gemini: join(home, '.gemini', 'skills'),
     agents: join(home, '.agents', 'skills'),
   }
+}
+
+// A project install uses the same folder names under the project, so the user-level env overrides do not apply.
+export function rootsFor(scope: string, cwd = process.cwd()): Record<string, string> {
+  if (scope === 'global') return skillRoots()
+  if (scope === 'project') return skillRoots(cwd, {})
+  throw new Error(`Unknown scope "${scope}". Choose global or project.`)
 }
 
 export function installSkills(agents: string[], roots = skillRoots()): string[] {
@@ -33,11 +40,20 @@ export function installSkills(agents: string[], roots = skillRoots()): string[] 
   )
 }
 
-export async function runSkillInstall(agent: string | undefined): Promise<void> {
-  const roots = skillRoots()
+export async function runSkillInstall(agent: string | undefined, scope: string | undefined): Promise<void> {
+  const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY)
+  // Scripts that pass no --scope keep the global install they had before the option existed.
+  const picked = scope ?? (interactive ? await select({
+    message: 'Install where?',
+    choices: [
+      { name: 'global  for every project of this user', value: 'global' },
+      { name: `project  only ${process.cwd()}`, value: 'project' },
+    ],
+  }) : 'global')
+  const roots = rootsFor(picked)
   let agents = agent?.split(',').map((name) => name.trim()).filter(Boolean)
   if (!agents) {
-    if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error(`Pass --agent, for example --agent claude,codex. Choose from: ${Object.keys(roots).join(', ')}.`)
+    if (!interactive) throw new Error(`Pass --agent, for example --agent claude,codex. Choose from: ${Object.keys(roots).join(', ')}.`)
     agents = await checkbox({
       message: 'Install the RestriFlow skills for which agent?',
       choices: Object.entries(roots).map(([value, folder]) => ({ name: `${value}  ${folder}`, value })),

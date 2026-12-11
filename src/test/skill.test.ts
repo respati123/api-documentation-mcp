@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
-import { installSkills, skillRoots } from '../skill.js'
+import { installSkills, rootsFor, skillRoots } from '../skill.js'
 
 describe('installSkills', () => {
   it('writes both skills for the chosen agents only', () => {
@@ -17,6 +17,11 @@ describe('installSkills', () => {
     } finally {
       rmSync(home, { recursive: true, force: true })
     }
+  })
+
+  it('puts a project install under the project folder', () => {
+    assert.equal(rootsFor('project', '/work/app').claude, join('/work/app', '.claude', 'skills'))
+    assert.throws(() => rootsFor('local'), /Unknown scope "local"/)
   })
 
   it('refuses an unknown agent before writing anything', () => {
