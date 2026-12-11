@@ -21,5 +21,5 @@ Every cloud action runs as `restriflow cloud <command>`. The commands are:
 - Arguments are always one JSON object in single quotes. Include `workspaceId` for every workspace tool.
 - Approvals: approve a draft only when the person you work for told you to in this session. Never approve your own draft.
 - Drafts are reviewed in the web app. Say so when you create one.
-- Never print the session file, a token, or an invite link. The answers do not contain them.
+- Never read the keychain or print a token or an invite link. The answers do not contain them.
 - When a call fails, read the `code` and `error` in the answer and report them. Do not retry a refused write with the same arguments.

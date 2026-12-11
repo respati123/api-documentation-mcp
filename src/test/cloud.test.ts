@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { createCipheriv, createPublicKey, diffieHellman, generateKeyPairSync, hkdfSync, randomBytes } from 'node:crypto'
-import { mkdtempSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import { openSignInBox } from '../cloud/box.js'
-import { readCredentials, writeCredentials } from '../cloud/credentials.js'
+import { type Keychain, osKeychain, readCredentials, signOut, writeCredentials } from '../cloud/credentials.js'
 import { signIn } from '../cloud/login.js'
 
 // Seals a token the way the portal does, so the loopback round trip runs against the real layout.
@@ -85,11 +85,79 @@ describe('cloud sign-in', () => {
 })
 
 describe('cloud credentials', () => {
-  it('are written private to the user and read back', () => {
+  function memoryKeychain(): Keychain {
+    const tokens = new Map<string, string>()
+    return (server) => ({
+      getPassword: () => tokens.get(server) ?? null,
+      setPassword: (token) => void tokens.set(server, token),
+      deleteCredential: () => tokens.delete(server),
+    })
+  }
+  const legacyFile = (content?: object) => {
     const path = join(mkdtempSync(join(tmpdir(), 'restriflow-test-')), 'cloud.json')
-    writeCredentials({ server: 'https://portal.test', token: 'secret', device: 'laptop' }, path)
-    assert.deepEqual(readCredentials(path), { server: 'https://portal.test', token: 'secret', device: 'laptop' })
-    assert.equal(statSync(path).mode & 0o777, 0o600)
-    assert.match(readFileSync(path, 'utf8'), /secret/)
+    if (content) writeFileSync(path, JSON.stringify(content))
+    return path
+  }
+  const server = 'https://portal.test'
+
+  it('are kept per server in the keychain', () => {
+    const keychain = memoryKeychain()
+    writeCredentials(keychain, { server, token: 'secret' }, legacyFile())
+    assert.deepEqual(readCredentials(keychain, server, legacyFile()), { server, token: 'secret' })
+    assert.equal(readCredentials(keychain, 'https://other.test', legacyFile()), undefined)
+  })
+
+  it('move out of the old plain file, which is removed', () => {
+    const keychain = memoryKeychain()
+    const path = legacyFile({ server, token: 'old', device: 'laptop' })
+    assert.deepEqual(readCredentials(keychain, server, path), { server, token: 'old' })
+    assert.equal(existsSync(path), false)
+    assert.equal(keychain(server).getPassword(), 'old')
+  })
+
+  it('leave the file of another server alone', () => {
+    const path = legacyFile({ server: 'https://other.test', token: 'old' })
+    assert.equal(readCredentials(memoryKeychain(), server, path), undefined)
+    assert.equal(existsSync(path), true)
+  })
+
+  it('keep the old file when the keychain refuses the token', () => {
+    const path = legacyFile({ server, token: 'old' })
+    const locked: Keychain = () => ({
+      getPassword: () => null,
+      setPassword: () => {
+        throw new Error('locked')
+      },
+      deleteCredential: () => false,
+    })
+    assert.throws(() => readCredentials(locked, server, path), /locked/)
+    assert.equal(existsSync(path), true)
+  })
+
+  it('are removed on sign-out, which also ends the session on the server', async () => {
+    const keychain = memoryKeychain()
+    writeCredentials(keychain, { server, token: 'secret' }, legacyFile())
+    const realFetch = globalThis.fetch
+    const calls: string[] = []
+    globalThis.fetch = (async (url: URL, init: RequestInit) => {
+      calls.push(`${init.method} ${url.href} ${(init.headers as Record<string, string>).authorization}`)
+      return new Response(null, { status: 204 })
+    }) as typeof fetch
+    try {
+      assert.deepEqual(await signOut(keychain, server, legacyFile()), { revoked: true })
+    } finally {
+      globalThis.fetch = realFetch
+    }
+    assert.deepEqual(calls, ['POST https://portal.test/api/auth/logout Bearer secret'])
+    assert.equal(keychain(server).getPassword(), null)
+  })
+
+  // CI runs this on macOS and Windows. Linux runners have no Secret Service.
+  it('round-trip through the real OS keychain', { skip: !process.env.RESTRIFLOW_KEYCHAIN_TEST }, async () => {
+    const entry = (await osKeychain())('https://selftest.invalid')
+    entry.setPassword('selftest')
+    assert.equal(entry.getPassword(), 'selftest')
+    assert.equal(entry.deleteCredential(), true)
+    assert.equal(entry.getPassword(), null)
   })
 })

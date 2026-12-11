@@ -1,15 +1,13 @@
 import { spawn } from 'node:child_process'
-import { hostname } from 'node:os'
-import { portalUrl } from './config.js'
-import { readCredentials, writeCredentials } from './credentials.js'
+import { cloudServer, osKeychain, readCredentials, signOut, writeCredentials } from './credentials.js'
 import { signIn } from './login.js'
 import { callCloudTool, listCloudTools } from './rpc.js'
 
 const usage = `restriflow cloud: sign in to RestriFlow cloud, then run its tools
 
 USAGE:
-  restriflow cloud login                      sign in through the browser
-  restriflow cloud logout                     forget the sign-in on this machine
+  restriflow cloud login                      sign in through the browser (also signs in the desktop app)
+  restriflow cloud logout                     sign out here and in the desktop app
   restriflow cloud tools [--json]             list the tools this sign-in can run
   restriflow cloud call <tool> [json-args]    run one tool and print its JSON result`
 
@@ -35,25 +33,27 @@ export async function runCloud(args: string[]): Promise<void> {
     process.stdout.write(`${usage}\n`)
     return
   }
+  const keychain = await osKeychain()
   if (command === 'login') {
-    const portal = new URL(portalUrl())
+    const portal = new URL(cloudServer())
+    // Fails before the browser opens when there is nowhere safe to keep the token.
+    keychain(portal.origin)
     const token = await signIn(portal, (url) => {
       process.stdout.write(`Open this link to sign in:\n${url}\n\n`)
       openInBrowser(url)
     })
-    writeCredentials({ server: portal.origin, token, device: hostname() })
+    writeCredentials(keychain, { server: portal.origin, token })
     process.stdout.write('Signed in successfully.\n')
     return
   }
   if (command === 'logout') {
-    const saved = readCredentials()
-    if (saved) writeCredentials({ ...saved, token: '' })
-    process.stdout.write('Signed out on this machine. The session stays listed until it is revoked in the portal.\n')
+    const { revoked } = await signOut(keychain)
+    process.stdout.write(revoked ? 'Signed out here and in the desktop app.\n' : 'Signed out on this machine. The server could not be reached: revoke the session in the portal.\n')
     return
   }
 
-  const credentials = readCredentials()
-  if (!credentials?.token) throw new Error('Not signed in to RestriFlow cloud. Run: restriflow cloud login')
+  const credentials = readCredentials(keychain)
+  if (!credentials) throw new Error('Not signed in to RestriFlow cloud. Run: restriflow cloud login')
   if (command === 'tools') {
     const tools = await listCloudTools(credentials)
     if (rest.includes('--json')) process.stdout.write(`${JSON.stringify(tools, null, 2)}\n`)
