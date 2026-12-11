@@ -5,9 +5,9 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { StoredWorkspace } from './types.js'
 
-// The app's data folder. API_DOCS_USER_DATA_DIR overrides it, and it is read on each call so tests can point elsewhere.
+// The desktop app pins its data folder to "restriflow" on every platform (see desktop/src/main/index.ts).
+// The API_DOCS_USER_DATA_DIR override is kept for tests and for pointing at another database.
 export function dataDirectory(): string {
-  const appName = 'api-documentation-bit'
   if (process.env.API_DOCS_USER_DATA_DIR) return process.env.API_DOCS_USER_DATA_DIR
   const base =
     process.platform === 'win32'
@@ -15,7 +15,7 @@ export function dataDirectory(): string {
       : process.platform === 'darwin'
         ? join(homedir(), 'Library', 'Application Support')
         : process.env.XDG_CONFIG_HOME || join(homedir(), '.config')
-  return join(base, appName)
+  return join(base, 'restriflow')
 }
 
 let localDatabase: DatabaseSync | undefined

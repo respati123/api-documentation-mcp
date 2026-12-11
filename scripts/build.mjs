@@ -25,7 +25,8 @@ await build({
   format: 'esm',
   target: 'node22',
   outfile: 'dist/index.js',
-  banner: { js: '#!/usr/bin/env node' },
+  // Some bundled CommonJS dependencies (inquirer's mute-stream) call require(); this gives the ESM bundle a require.
+  banner: { js: "#!/usr/bin/env node\nimport { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);" },
   define: { __PORTAL_URL__: JSON.stringify(portal ?? '') },
   logLevel: 'warning',
 })
