@@ -1,6 +1,6 @@
 {
   "name": "restriflow",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "RestriFlow command line and MCP: the desktop app (workspaces, collections, requests, environments, variables) and RestriFlow cloud (sign in, then run its tools)",
   "type": "module",
   "publishConfig": {

@@ -1,12 +1,17 @@
+import { readFileSync } from 'node:fs'
 import { Command } from 'commander'
 import { runCli } from './cli.js'
 import { runCloud } from './cloud/cli.js'
 import { startMcpServer } from './mcp.js'
-import { registryUrl, runUpdate } from './update.js'
+import { printInstalledVersion, registryUrl, runUpdate } from './update.js'
+
+// package.json sits next to src/ and dist/, so the same path works from source and from the built bundle.
+const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }
 
 const program = new Command()
   .name('restriflow')
   .description('RestriFlow command line: the desktop app and RestriFlow cloud')
+  .version(version, '-v, --version')
   .action(() => program.help())
 
 // The subcommands print their own usage (for example "restriflow desktop help"), so their arguments go through as they are.
@@ -31,7 +36,7 @@ program
   .description(`install the latest restriflow from ${registryUrl}`)
   .action(async () => {
     await runUpdate()
-    process.stdout.write('restriflow is up to date.\n')
+    await printInstalledVersion()
   })
 
 program
