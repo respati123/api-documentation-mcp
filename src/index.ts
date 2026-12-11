@@ -3,6 +3,7 @@ import { Command } from 'commander'
 import { runCli } from './cli.js'
 import { runCloud } from './cloud/cli.js'
 import { startMcpServer } from './mcp.js'
+import { runSkillInstall } from './skill.js'
 import { printInstalledVersion, registryUrl, runUpdate } from './update.js'
 
 // package.json sits next to src/ and dist/, so the same path works from source and from the built bundle.
@@ -40,12 +41,20 @@ program
   })
 
 program
+  .command('skill')
+  .description('agent skills for RestriFlow')
+  .command('install')
+  .description('install the RestriFlow skills for claude, codex, gemini or agents (~/.agents)')
+  .option('-a, --agent <names>', 'comma separated: claude,codex,gemini,agents (asks when omitted)')
+  .action((options: { agent?: string }) => runSkillInstall(options.agent))
+
+program
   .command('mcp')
   .description('start the desktop MCP server (stdio)')
   .action(() => startMcpServer())
 
 // Scripts written before the subcommands existed call the desktop commands directly, for example "restriflow commands".
-const known = new Set(['desktop', 'cloud', 'mcp', 'update', 'help'])
+const known = new Set(['desktop', 'cloud', 'mcp', 'update', 'skill', 'help'])
 const args = process.argv.slice(2)
 const first = args[0]
 const legacyDesktop = first !== undefined && !first.startsWith('-') && !known.has(first)

@@ -55,6 +55,15 @@ The portal address is built in (`src/cloud/config.ts`). Set `RESTRIFLOW_SERVER` 
 
 Without a sign-in, cloud commands stop with "Not signed in". Sessions stay listed in the portal until they are revoked there.
 
+## Agent skills
+
+```
+restriflow skill install                        # asks which agents
+restriflow skill install --agent claude,codex   # for scripts: claude, codex, gemini, agents
+```
+
+Writes the `restriflow-desktop` and `restriflow-cloud` skills to the user folder of each chosen agent (`~/.claude/skills`, `~/.codex/skills`, `~/.gemini/skills`, `~/.agents/skills`), replacing older copies. Run it again after `restriflow update`.
+
 ## Data location
 
 - Linux: `~/.config/api-documentation-bit`
