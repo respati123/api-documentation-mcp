@@ -49,20 +49,63 @@ Where a variable works: {{name}} resolves in the URL, params, headers, body, and
 Writes: variable_set and variable_delete take the revision from variable_get as expectedRevision. Use null for a variable that does not exist yet. A stale revision is refused, so read again and retry.
 
 ## 5. Endpoint documentation: the Docs tab of each request
-Every request must have its Docs tab filled in, so a reader knows why the endpoint exists without reading the code. Write it in the request's documentation field, in this order. Keep each part short. Use headings, short lists, and tables for parameters and responses.
+Write or update the documentation field every time you create a request or change how one behaves. A new engineer (frontend, mobile, backend, tech lead, or QA) must understand from this page what the endpoint is for, what it reads and changes, and where each response value comes from.
 
-1. Purpose: one or two sentences on what the endpoint does. Start with a verb, for example "Creates an invoice for a confirmed order."
-2. Business need: the feature or flow that needs this endpoint, and who calls it (web app, desktop app, or another service).
-3. Place in the flow: "Step 2 of Checkout. Before: 1 Create cart. After: 3 Confirm order." Name the requests exactly as they are named in the workspace.
-4. Preconditions: what must be true first, and which variables must be set.
-5. Auth: which variable provides it, for example {{accessToken}}.
-6. Request: a table with name, location (path, query, header, or body), type, required, meaning, and example. Use {{variables}} in examples, never a real value.
-7. Responses: one entry per status code the contract lists, with an example body. Write the same entries in the request's documented responses. Include the error responses: the code, the error body, and when it happens.
-8. Side effects: what data changes on the server, and which other requests are affected.
-9. Related: the requests this one depends on or affects, named as they appear in the workspace. Name only requests that exist in the workspace.
-10. Unknown: anything the contract does not say. Write "Unknown: ..." and ask the user. Do not guess.
+Write it in English. Long is fine; vague is not. Use plain sentences, headings, numbered steps, and tables. No diagrams.
 
-Each endpoint's Docs tab covers only that endpoint. Put the flow overview in the first request of the flow folder.
+### Read the code first
+Before you write, follow the endpoint through the backend code: route, validation, handler, service, repository or queries, database models or migrations (for real table and column names), and every cache, file storage (such as MinIO or S3), queue, and outside service it touches. Write only what you saw. If you cannot read the code, ask the user for it. Do not fill a section by guessing from the route name.
+
+### Structure
+Use these headings, in this order. Summary, Errors, and Source are always there. Leave out any other heading that does not apply.
+
+## Summary
+At most three sentences: what the endpoint does (start with a verb), which screen or service calls it, and who is allowed to.
+
+## How it works
+Numbered steps of what the server does: checks, business rules, calculations, filtering, sorting, and paging with its defaults and limits. Say which steps run in one database transaction and what rolls back.
+
+## Request body
+Table: Field | Required | Rules | Saved to (table.column, or "not saved").
+
+## Data
+Table: Table | Operation (read, lock, insert, update, delete) | Columns. List the columns this endpoint reads or writes, not the whole schema.
+
+## Cache, storage, and services
+Table: What | Operation | Key, bucket, or topic | Notes (such as expiry) | If unavailable.
+
+## Response fields
+Table: Field | Source (table.column, cache, file storage, outside service, or computed) | Notes (meaning, possible values, when it is null). List every field, including nested ones. Skip a wrapper that is the same on every endpoint, such as success or message.
+
+## Errors
+Table: Status | When | Client should.
+
+## Related
+Where this sits in a flow ("Step 2 of Checkout. Before: 1 Create Cart. After: 3 Confirm Order.") and which requests it depends on or affects. Name only requests that exist in the workspace.
+
+## Unknown
+What you could not find in the code. Say so here and ask the user.
+
+## Source
+The files and functions you read, and the short commit hash of the backend repository. Say "uncommitted changes" when those files have any.
+
+### What goes in other places
+- Meaning of each param, path param, and header: its own description field. Do not repeat these tables in the documentation.
+- Auth: the auth field.
+- Status codes with example bodies: the request's documented responses, including the error ones.
+
+### Never write
+A password, token, access key, connection string, internal host or IP address, real signed URL, or real personal data. Names of tables, columns, buckets, topics, and cache key patterns are fine. Documentation is synced to the cloud and included in an OpenAPI export.
+
+Each Docs tab covers only its own endpoint. Put the flow overview in the Related section of the first request of the flow folder.
+
+## 5a. Updating existing documentation
+Do this when the user asks to update, improve, or add detail to documentation.
+1. Agree the scope: one request, one folder, or the whole workspace. For more than five requests, work in batches and let the user review each batch.
+2. For each request, read it with request_get, read the code again as in section 5, and compare. Tell the user what is missing, outdated, or wrong. A read can show <redacted> where text looks like a secret, such as "key: ..."; take that value from the code and never write <redacted> back.
+3. Write the new documentation in the structure of section 5. It replaces the old text. Carry over facts from the old text that are still true.
+4. Keep the history. Run sync_status. Preview the change, show each new document in full with a short list of what changed, and say that after approval you will: commit the current state with sync_commit (name any other uncommitted changes, because they are committed too), apply, and commit again. Then stop.
+5. After approval, do those three steps in that order. Skip the first commit when there is nothing uncommitted. Do not push unless asked.
 
 ## 5b. Scripts: setup and checks that run in the app
 - A request can have a preScript, which runs before the request is sent, and a postScript, which runs after the response arrives. Each is JavaScript text of up to 50,000 characters. Set them with request.create, request.update, or a create_request or update_request change in changes_preview.
@@ -95,8 +138,18 @@ Each endpoint's Docs tab covers only that endpoint. Put the flow overview in the
 - Saved values are real values, so they are sent as they are. The send output hides tokens in headers and JSON bodies, but the value still goes to the server the request calls. Do not point a saved token at a server the user does not trust.
 - Names that start with "response." cannot be used for variables.
 
+## 8c. Commit, pull, and push
+- Run sync_status first. It shows uncommitted changes, unpushed commits, and whether the cloud is newer.
+- sync_commit commits every change on this device. sync_pull brings the cloud changes in, and refuses while there are uncommitted changes.
+- To push, call sync_push_preview, show it, and stop. Call sync_push only after the user approves that exact preview, never in the same turn.
+- When the preview says publishesNewCloudWorkspace, say clearly that a new cloud workspace will be created, under which account and server. Pass confirmPublish true only after the user agreed to that.
+- When sync_pull reports conflicts, nothing has changed. For each one, tell the user what changed on each side, which side you suggest and why, and what is lost. A choice replaces the whole item.
+- Then call sync_resolve_preview, wait for approval, and call sync_resolve in a later turn. If the lost side had a change worth keeping, add it again afterwards with changes_preview.
+- Report all of this in the user's language and in plain words, naming requests and folders. Do not paste JSON or ids.
+
 ## 9. Limits
-- Edits to a cloud workspace change only this device's local copy until the desktop app pushes them. Creating or deleting a cloud workspace is done in the desktop app.
+- Edits to a cloud workspace change only this device's local copy until they are committed and pushed. Deleting or renaming a cloud workspace is done in the desktop app.
+- Workspaces that sync collections by branch are pulled and pushed in the desktop app.
 - Viewer workspaces refuse writes.
 - Secret values are never returned. environment_list shows them as <secret>.
 `

@@ -4,6 +4,7 @@ import { changeCommands } from './changes.js'
 import { collectionCommands } from './collection.js'
 import { environmentCommands } from './environments.js'
 import { requestCommands } from './requests.js'
+import { syncCommands } from './sync.js'
 import { workspaceCommands } from './workspace.js'
 
 const listCommand = defineCommand({
@@ -29,6 +30,7 @@ export const allCommands: Command[] = [
   ...requestCommands,
   ...environmentCommands,
   ...changeCommands,
+  ...syncCommands,
 ]
 
 export function findCommand(id: string): Command {

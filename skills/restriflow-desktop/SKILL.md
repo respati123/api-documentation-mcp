@@ -1,6 +1,6 @@
 ---
 name: restriflow-desktop
-description: Use the RestriFlow desktop command line (restriflow desktop) to read and change the local API collections of the RestriFlow desktop app (workspaces, folders, requests, environments, and variables). Use when the user asks you to work on their API collections, requests, environments, or variables in the desktop app. Not for RestriFlow cloud (planning, issues, sprints, releases), which uses restriflow cloud.
+description: Use the RestriFlow desktop command line (restriflow desktop) to read and change the local API collections of the RestriFlow desktop app (workspaces, folders, requests, environments, and variables), and to commit, pull, and push them. Use when the user asks you to work on their API collections, requests, environments, or variables in the desktop app. Not for RestriFlow cloud (planning, issues, sprints, releases), which uses restriflow cloud.
 ---
 
 # RestriFlow desktop from the command line
@@ -22,7 +22,7 @@ Every desktop action runs as `restriflow desktop <command>`. The app's local dat
 Rules for calling:
 - Always pass a complete JSON object in single quotes, including `workspaceId` for every workspace command.
 - Never run `restriflow desktop call` without the JSON arguments, and never rely on an interactive prompt. Terminal prompts do not work for you.
-- Command ids use dots, not underscores. The guide names tools with underscores, so map them: `workspace_list` is `workspace.list`, `tree_get` is `tree.get`, `request_search` is `request.search`, `request_get` is `request.get`, `variable_get` is `variable.get`, `variable_set` is `variable.set`, `environment_activate` is `environment.activate`, `list_commands` is `commands.list`, `changes_preview` is `changes.preview`, `changes_apply` is `changes.apply`.
+- Command ids use dots, not underscores. The guide names tools with underscores, so map them: `workspace_list` is `workspace.list`, `tree_get` is `tree.get`, `request_search` is `request.search`, `request_get` is `request.get`, `variable_get` is `variable.get`, `variable_set` is `variable.set`, `environment_activate` is `environment.activate`, `list_commands` is `commands.list`, `changes_preview` is `changes.preview`, `changes_apply` is `changes.apply`, `sync_status` is `sync.status`, `sync_commit` is `sync.commit`, `sync_pull` is `sync.pull`, `sync_push_preview` is `sync.push_preview`, `sync_push` is `sync.push`, `sync_resolve_preview` is `sync.resolve_preview`, `sync_resolve` is `sync.resolve`.
 
 ## Workflow
 
@@ -53,6 +53,24 @@ restriflow desktop call changes.preview '{"workspaceId":"<id>","operations":[{"a
 ```
 
 A new folder has no usable id until it is applied. To add requests to a new folder, preview and apply the folder first, read its id with `tree.get`, then preview the requests. Tell the user about both steps at the start. A preview is valid for 10 minutes.
+
+## Documentation
+
+When you create or change a request, or the user asks for better docs, follow sections 5 and 5a of the guide: read the backend code first, write in English, and commit before and after replacing existing docs so the history keeps the old text.
+
+## Commit, pull, and push
+
+Follow section 8c of the guide. In short:
+
+```
+restriflow desktop call sync.status '{"workspaceId":"<id>"}'
+restriflow desktop call sync.commit '{"workspaceId":"<id>","message":"add health check"}'
+restriflow desktop call sync.pull '{"workspaceId":"<id>"}'
+restriflow desktop call sync.push_preview '{"workspaceId":"<id>"}'
+restriflow desktop call sync.push '{"previewId":"<id>"}'
+```
+
+`sync.push` and `sync.resolve` run only in a later turn, after the user approved the preview. Describe changes and conflicts in plain words, not JSON.
 
 ## Secrets
 

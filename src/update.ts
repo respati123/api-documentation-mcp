@@ -8,10 +8,14 @@ export function installLatestArgs(registry: string): string[] {
   return ['install', '-g', 'restriflow@latest', '--registry', registry, '--prefer-online']
 }
 
+// npm and restriflow are .cmd files on Windows, which Node can only start through cmd.exe. Every argument here is fixed text without spaces.
+export function commandFor(platform: NodeJS.Platform, command: string, args: string[]): [string, string[]] {
+  return platform === 'win32' ? ['cmd.exe', ['/d', '/c', command, ...args]] : [command, args]
+}
+
 export function runUpdate(): Promise<void> {
-  const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
   return new Promise((resolve, reject) => {
-    const child = spawn(npm, installLatestArgs(registryUrl), { stdio: 'inherit' })
+    const child = spawn(...commandFor(process.platform, 'npm', installLatestArgs(registryUrl)), { stdio: 'inherit' })
     child.on('error', reject)
     child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`restriflow update failed (npm exit code ${code}). The installed version still works.`))))
   })
@@ -20,7 +24,7 @@ export function runUpdate(): Promise<void> {
 // Prints the version that is now installed. Runs the global binary, so it reports the new version, not this process.
 export function printInstalledVersion(): Promise<void> {
   return new Promise((resolve) => {
-    execFile('restriflow', ['--version'], (error, stdout) => {
+    execFile(...commandFor(process.platform, 'restriflow', ['--version']), (error, stdout) => {
       if (!error) process.stdout.write(`restriflow ${stdout.trim()} is installed.\n`)
       resolve()
     })
