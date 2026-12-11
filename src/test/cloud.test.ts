@@ -7,6 +7,7 @@ import { describe, it } from 'node:test'
 import { openSignInBox } from '../cloud/box.js'
 import { type Keychain, osKeychain, readCredentials, signOut, writeCredentials } from '../cloud/credentials.js'
 import { signIn } from '../cloud/login.js'
+import { callCloudTool } from '../cloud/rpc.js'
 
 // Seals a token the way the portal does, so the loopback round trip runs against the real layout.
 function sealLikePortal(clientPublicKey: string, token: string): string {
@@ -159,5 +160,15 @@ describe('cloud credentials', () => {
     assert.equal(entry.getPassword(), 'selftest')
     assert.equal(entry.deleteCredential(), true)
     assert.equal(entry.getPassword(), null)
+  })
+})
+
+describe('cloud tool answers', () => {
+  it('reads JSON answers, and keeps a refusal that is a plain sentence', async (context) => {
+    const answers = [{ content: [{ text: '{"ok":true}' }] }, { isError: true, content: [{ text: 'Default value is not supported.' }] }]
+    context.mock.method(globalThis, 'fetch', async () => Response.json({ result: answers.shift() }))
+    const credentials = { server: 'http://localhost', token: 'test' }
+    assert.deepEqual(await callCloudTool(credentials, 'a', {}), { isError: false, value: { ok: true } })
+    assert.deepEqual(await callCloudTool(credentials, 'a', {}), { isError: true, value: 'Default value is not supported.' })
   })
 })

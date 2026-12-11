@@ -62,7 +62,9 @@ export async function runCloud(args: string[]): Promise<void> {
   }
   if (command === 'call' && rest[0]) {
     const result = await callCloudTool(credentials, rest[0], parseArgs(rest[1]))
-    process.stdout.write(`${JSON.stringify(result.value, null, 2)}\n`)
+    // A plain sentence is printed as it is, and a refusal goes to stderr.
+    const output = typeof result.value === 'string' ? result.value : JSON.stringify(result.value, null, 2)
+    ;(result.isError ? process.stderr : process.stdout).write(`${output}\n`)
     if (result.isError) process.exitCode = 1
     return
   }
