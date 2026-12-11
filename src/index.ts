@@ -17,7 +17,7 @@ const program = new Command()
 // The subcommands print their own usage (for example "restriflow desktop help"), so their arguments go through as they are.
 program
   .command('desktop')
-  .description('the desktop app: tools, call, run')
+  .description('the desktop app: tools, call, run, guide')
   .helpOption(false)
   .allowUnknownOption()
   .argument('[args...]')
