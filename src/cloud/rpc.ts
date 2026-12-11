@@ -23,9 +23,13 @@ export async function listCloudTools(credentials: CloudCredentials): Promise<Clo
   return (result.tools as CloudTool[]) ?? []
 }
 
-// A tool answers with its JSON in the text block, and marks a refusal with isError.
+// A tool answers with its JSON in the text block, and marks a refusal with isError. Some refusals are plain sentences.
 export async function callCloudTool(credentials: CloudCredentials, name: string, args: Record<string, unknown>): Promise<{ isError: boolean; value: unknown }> {
   const result = await cloudRequest(credentials, 'tools/call', { name, arguments: args })
   const text = (result.content as Array<{ text: string }> | undefined)?.[0]?.text ?? 'null'
-  return { isError: result.isError === true, value: JSON.parse(text) }
+  let value: unknown = text
+  try {
+    value = JSON.parse(text)
+  } catch {}
+  return { isError: result.isError === true, value }
 }
