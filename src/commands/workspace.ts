@@ -22,7 +22,7 @@ export const workspaceCommands = [
     id: 'workspace.create',
     group: 'workspace',
     title: 'Create local workspace',
-    description: 'Create an empty local workspace. Cloud workspaces are created in the desktop app.',
+    description: 'Create an empty local workspace. It becomes a cloud workspace when it is committed and pushed.',
     params: z.object({ name: z.string().trim().min(1).max(160).describe('Workspace name') }),
     readOnly: false,
     run: ({ name }) => {

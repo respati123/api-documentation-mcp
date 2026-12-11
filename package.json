@@ -30,7 +30,7 @@
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "prepack": "npm run build",
-    "test": "esbuild src/test/commands.test.ts src/test/guide.test.ts src/test/saved-responses.test.ts src/test/store.test.ts src/test/update.test.ts src/test/skill.test.ts src/test/cloud.test.ts --bundle --platform=node --format=esm --target=node22 --external:@napi-rs/keyring --outdir=.test-out --out-extension:.js=.mjs --log-level=warning && node --test .test-out/commands.test.mjs .test-out/guide.test.mjs .test-out/saved-responses.test.mjs .test-out/store.test.mjs .test-out/update.test.mjs .test-out/skill.test.mjs .test-out/cloud.test.mjs"
+    "test": "esbuild src/test/commands.test.ts src/test/guide.test.ts src/test/saved-responses.test.ts src/test/store.test.ts src/test/update.test.ts src/test/skill.test.ts src/test/cloud.test.ts src/test/sync.test.ts --bundle --platform=node --format=esm --target=node22 --external:@napi-rs/keyring --outdir=.test-out --out-extension:.js=.mjs --log-level=warning && node --test .test-out/commands.test.mjs .test-out/guide.test.mjs .test-out/saved-responses.test.mjs .test-out/store.test.mjs .test-out/update.test.mjs .test-out/skill.test.mjs .test-out/cloud.test.mjs .test-out/sync.test.mjs && vitest run src/sync/desktop"
   },
   "dependencies": {
     "@inquirer/prompts": "^9.0.0",
@@ -41,7 +41,8 @@
   },
   "devDependencies": {
     "@types/node": "^24.10.1",
-    "esbuild": "^0.25.12",
-    "typescript": "^5.9.3"
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
   }
 }

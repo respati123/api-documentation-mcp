@@ -95,8 +95,18 @@ Each endpoint's Docs tab covers only that endpoint. Put the flow overview in the
 - Saved values are real values, so they are sent as they are. The send output hides tokens in headers and JSON bodies, but the value still goes to the server the request calls. Do not point a saved token at a server the user does not trust.
 - Names that start with "response." cannot be used for variables.
 
+## 8c. Commit, pull, and push
+- Run sync_status first. It shows uncommitted changes, unpushed commits, and whether the cloud is newer.
+- sync_commit commits every change on this device. sync_pull brings the cloud changes in, and refuses while there are uncommitted changes.
+- To push, call sync_push_preview, show it, and stop. Call sync_push only after the user approves that exact preview, never in the same turn.
+- When the preview says publishesNewCloudWorkspace, say clearly that a new cloud workspace will be created, under which account and server. Pass confirmPublish true only after the user agreed to that.
+- When sync_pull reports conflicts, nothing has changed. For each one, tell the user what changed on each side, which side you suggest and why, and what is lost. A choice replaces the whole item.
+- Then call sync_resolve_preview, wait for approval, and call sync_resolve in a later turn. If the lost side had a change worth keeping, add it again afterwards with changes_preview.
+- Report all of this in the user's language and in plain words, naming requests and folders. Do not paste JSON or ids.
+
 ## 9. Limits
-- Edits to a cloud workspace change only this device's local copy until the desktop app pushes them. Creating or deleting a cloud workspace is done in the desktop app.
+- Edits to a cloud workspace change only this device's local copy until they are committed and pushed. Deleting or renaming a cloud workspace is done in the desktop app.
+- Workspaces that sync collections by branch are pulled and pushed in the desktop app.
 - Viewer workspaces refuse writes.
 - Secret values are never returned. environment_list shows them as <secret>.
 `
