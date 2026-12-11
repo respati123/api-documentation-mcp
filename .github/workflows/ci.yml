@@ -21,6 +21,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+        env:
+          PORTAL_URL: https://docs.respati.web.id
 
   keychain:
     strategy:
@@ -39,5 +41,3 @@ jobs:
       - run: node --test .test-out/cloud.test.mjs
         env:
           RESTRIFLOW_KEYCHAIN_TEST: '1'
-        env:
-          PORTAL_URL: https://docs.respati.web.id
