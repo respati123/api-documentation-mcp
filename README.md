@@ -48,12 +48,12 @@ Sign in once through the browser, then run the cloud tools from the same command
 restriflow cloud login                       # opens the portal sign-in in the browser
 restriflow cloud tools                       # every tool this sign-in can run
 restriflow cloud call workspaces_list '{}'   # run one tool, print its JSON result
-restriflow cloud logout                      # forget the sign-in on this machine
+restriflow cloud logout                      # sign out here and in the desktop app
 ```
 
-The portal address is built in (`src/cloud/config.ts`). Set `RESTRIFLOW_SERVER` to test against another portal. The sign-in is kept in `~/.config/restriflow/cloud.json` with owner-only permissions. Set `RESTRIFLOW_CONFIG_DIR` to use another folder.
+The portal address is built in (`src/cloud/config.ts`). Set `RESTRIFLOW_SERVER` to test against another portal. The sign-in is kept in the OS keychain (macOS Keychain, Windows Credential Manager, or Secret Service on Linux) and is shared with the desktop app: signing in or out in one does the same in the other. A machine without a keychain, such as a headless server, cannot sign in. A token left by an older version in `~/.config/restriflow/cloud.json` moves to the keychain on first use.
 
-Without a sign-in, cloud commands stop with "Not signed in". Sessions stay listed in the portal until they are revoked there.
+Without a sign-in, cloud commands stop with "Not signed in". `logout` ends the session on the server too.
 
 ## Agent skills
 

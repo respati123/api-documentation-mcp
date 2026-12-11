@@ -24,6 +24,8 @@ await build({
   platform: 'node',
   format: 'esm',
   target: 'node22',
+  // A native addon: npm installs the binary for the user's platform, so it stays outside the bundle.
+  external: ['@napi-rs/keyring'],
   outfile: 'dist/index.js',
   // Some bundled CommonJS dependencies (inquirer's mute-stream) call require(); this gives the ESM bundle a require.
   banner: { js: "#!/usr/bin/env node\nimport { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);" },
