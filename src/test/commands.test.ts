@@ -9,6 +9,7 @@ import { allCommands, executeCommand } from '../commands/index.js'
 import { describeParams } from '../registry.js'
 import { mcpCommands, missingTargetConfirmation, missingVariableRevision } from '../mcp-surface.js'
 import { readWorkspace, updateWorkspace } from '../store.js'
+import { withResponses } from './documented.js'
 
 // Each run gets its own data folder with the same schema the desktop app creates.
 const dataDir = mkdtempSync(join(tmpdir(), 'api-docs-cli-'))
@@ -26,6 +27,9 @@ let baseUrl = ''
 let workspaceId = ''
 
 const run = (id: string, params: Record<string, unknown> = {}) => executeCommand(id, params)
+// Requests in these tests document their responses, as the collection rules require.
+const createRequest = (params: { workspaceId: string; parentId: string | null; request: Record<string, unknown> }) =>
+  run('request.create', { ...params, request: withResponses(params.request) })
 
 async function workspaceFromCreate(): Promise<string> {
   const created = (await run('workspace.create', { name: 'Payments' })) as { id: string }
@@ -89,7 +93,7 @@ describe('workspace and collection', () => {
 
   it('creates folders and requests and reads them back as a tree', async () => {
     const folder = (await run('folder.create', { workspaceId, parentId: null, name: 'Auth' })) as { id: string }
-    const created = (await run('request.create', {
+    const created = (await createRequest({
       workspaceId,
       parentId: folder.id,
       request: { name: 'Login', method: 'post', url: '{{baseUrl}}/login', body: '{"email":"a@b.c"}', bodyMode: 'json' },
@@ -110,7 +114,7 @@ describe('workspace and collection', () => {
   })
 
   it('stores pre-request and post-response scripts and changes them with request.update', async () => {
-    const created = (await run('request.create', {
+    const created = (await createRequest({
       workspaceId,
       parentId: null,
       request: {
@@ -214,7 +218,7 @@ describe('request.send', () => {
   it('sends with variables and bearer auth from the chosen environment', async () => {
     const environments = (await run('environment.list', { workspaceId })) as { environments: Array<{ id: string; name: string }> }
     const staging = environments.environments.find((item) => item.name === 'staging')?.id ?? ''
-    const request = (await run('request.create', {
+    const request = (await createRequest({
       workspaceId,
       parentId: null,
       request: { name: 'Ping', method: 'GET', url: '{{baseUrl}}/ping', auth: { type: 'bearer', token: '{{token}}' } },
@@ -226,7 +230,7 @@ describe('request.send', () => {
   })
 
   it('names the variables that are missing instead of sending', async () => {
-    const request = (await run('request.create', {
+    const request = (await createRequest({
       workspaceId,
       parentId: null,
       request: { name: 'Needs secret', method: 'GET', url: '{{baseUrl}}/x', headers: [{ name: 'X-Key', value: '{{clientSecret}}', enabled: true }] },
@@ -235,7 +239,7 @@ describe('request.send', () => {
   })
 
   it('sends a urlencoded body from the form fields', async () => {
-    const request = (await run('request.create', {
+    const request = (await createRequest({
       workspaceId,
       parentId: null,
       request: {
@@ -254,7 +258,7 @@ describe('request.send', () => {
 describe('request sections', () => {
   let id = ''
   it('creates a request and keeps {{variable}} references visible on read', async () => {
-    const created = (await run('request.create', {
+    const created = (await createRequest({
       workspaceId,
       parentId: null,
       request: { name: 'Orders', method: 'post', url: '{{baseUrl}}/orders', auth: { type: 'bearer', token: '{{accessToken}}' } },
@@ -280,7 +284,10 @@ describe('request sections', () => {
         params: [{ name: 'expand', value: 'items', enabled: true }],
         bodyMode: 'json',
         body: '{"sku":"A1"}',
-        responses: [{ statusCode: '201', description: 'Created', content: [] }],
+        responses: [
+          { statusCode: '201', description: 'Created', content: [{ mediaType: 'application/json', schema: '{}', example: '{"sku":"A1"}' }] },
+          { statusCode: '401', description: 'Authentication is missing or invalid', content: [{ mediaType: 'application/json', schema: '{}', example: '{"code":"UNAUTHORIZED"}' }] },
+        ],
         documentation: 'Creates an order.',
       },
     })
@@ -312,7 +319,7 @@ describe('request.send target confirmation', () => {
   it('fills a path parameter such as :id into the URL before sending', async () => {
     const environments = (await run('environment.list', { workspaceId })) as { environments: Array<{ id: string; name: string }> }
     const staging = environments.environments.find((item) => item.name === 'staging')?.id ?? ''
-    const request = (await run('request.create', {
+    const request = (await createRequest({
       workspaceId,
       parentId: null,
       request: { name: 'Path', method: 'GET', url: '{{baseUrl}}/users/:id/orders', pathParams: [{ name: 'id', value: '42', enabled: true }] },
@@ -324,14 +331,14 @@ describe('request.send target confirmation', () => {
   it('refuses to send when a path parameter has no value', async () => {
     const environments = (await run('environment.list', { workspaceId })) as { environments: Array<{ id: string; name: string }> }
     const staging = environments.environments.find((item) => item.name === 'staging')?.id ?? ''
-    const request = (await run('request.create', { workspaceId, parentId: null, request: { name: 'Unfilled', method: 'GET', url: '{{baseUrl}}/users/:userId' } })) as { id: string }
+    const request = (await createRequest({ workspaceId, parentId: null, request: { name: 'Unfilled', method: 'GET', url: '{{baseUrl}}/users/:userId' } })) as { id: string }
     await assert.rejects(run('request.send', { workspaceId, requestId: request.id, environmentId: staging, dryRun: true }), /userId/)
   })
 
   it('dry run returns the URL it would call without sending', async () => {
     const environments = (await run('environment.list', { workspaceId })) as { environments: Array<{ id: string; name: string }> }
     const staging = environments.environments.find((item) => item.name === 'staging')?.id ?? ''
-    const request = (await run('request.create', { workspaceId, parentId: null, request: { name: 'Dry', method: 'GET', url: '{{baseUrl}}/dry' } })) as { id: string }
+    const request = (await createRequest({ workspaceId, parentId: null, request: { name: 'Dry', method: 'GET', url: '{{baseUrl}}/dry' } })) as { id: string }
     const result = (await run('request.send', { workspaceId, requestId: request.id, environmentId: staging, dryRun: true })) as { dryRun: boolean; method: string; url: string }
     assert.equal(result.dryRun, true)
     assert.equal(result.method, 'GET')
@@ -341,7 +348,7 @@ describe('request.send target confirmation', () => {
   it('refuses to send when the URL differs from the one confirmed', async () => {
     const environments = (await run('environment.list', { workspaceId })) as { environments: Array<{ id: string; name: string }> }
     const staging = environments.environments.find((item) => item.name === 'staging')?.id ?? ''
-    const request = (await run('request.create', { workspaceId, parentId: null, request: { name: 'Moved', method: 'GET', url: '{{baseUrl}}/moved' } })) as { id: string }
+    const request = (await createRequest({ workspaceId, parentId: null, request: { name: 'Moved', method: 'GET', url: '{{baseUrl}}/moved' } })) as { id: string }
     await assert.rejects(
       run('request.send', { workspaceId, requestId: request.id, environmentId: staging, confirmUrl: 'http://elsewhere.test/moved' }),
       /target changed/,
@@ -351,7 +358,7 @@ describe('request.send target confirmation', () => {
   it('sends when the confirmed URL matches', async () => {
     const environments = (await run('environment.list', { workspaceId })) as { environments: Array<{ id: string; name: string }> }
     const staging = environments.environments.find((item) => item.name === 'staging')?.id ?? ''
-    const request = (await run('request.create', { workspaceId, parentId: null, request: { name: 'Confirmed', method: 'GET', url: '{{baseUrl}}/ping' } })) as { id: string }
+    const request = (await createRequest({ workspaceId, parentId: null, request: { name: 'Confirmed', method: 'GET', url: '{{baseUrl}}/ping' } })) as { id: string }
     const dry = (await run('request.send', { workspaceId, requestId: request.id, environmentId: staging, dryRun: true })) as { url: string }
     const sent = (await run('request.send', { workspaceId, requestId: request.id, environmentId: staging, confirmUrl: dry.url })) as { status: number }
     assert.equal(sent.status, 201)
@@ -406,6 +413,15 @@ describe('variables and revisions', () => {
     const ws = (await run('workspace.create', { name: 'Exists' })) as { id: string }
     await run('variable.set', { workspaceId: ws.id, scope: 'global', name: 'region', value: 'eu', expectedRevision: null })
     await assert.rejects(run('variable.set', { workspaceId: ws.id, scope: 'global', name: 'region', value: 'us', expectedRevision: null }), /already exists/)
+  })
+
+  it('reads the text "null" as a revision of a variable that does not exist yet', async () => {
+    const ws = (await run('workspace.create', { name: 'NullText' })) as { id: string }
+    const created = (await run('variable.set', { workspaceId: ws.id, scope: 'global', name: 'lang', value: 'id', expectedRevision: 'null' })) as {
+      revision: string
+    }
+    assert.ok(created.revision)
+    await assert.rejects(run('variable.set', { workspaceId: ws.id, scope: 'global', name: 'lang', value: 'en', expectedRevision: 'null' }), /already exists/)
   })
 
   it('sees a secret that the app set again, so a stale delete is refused', async () => {
@@ -515,7 +531,7 @@ describe('request.send file bodies', () => {
     const staging = environments.environments.find((item) => item.name === 'staging')?.id ?? ''
     const filePath = join(dataDir, 'report.txt')
     writeFileSync(filePath, 'hello file')
-    const request = (await run('request.create', {
+    const request = (await createRequest({
       workspaceId,
       parentId: null,
       request: {
@@ -542,7 +558,7 @@ describe('request.send file bodies', () => {
     const staging = environments.environments.find((item) => item.name === 'staging')?.id ?? ''
     const bodyPath = join(dataDir, 'payload.json')
     writeFileSync(bodyPath, '{"ok":true}')
-    const request = (await run('request.create', {
+    const request = (await createRequest({
       workspaceId,
       parentId: null,
       request: { name: 'Upload file', method: 'PUT', url: '{{baseUrl}}/raw', bodyMode: 'file', bodyMimeType: 'application/json' },

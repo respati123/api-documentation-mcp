@@ -50,6 +50,11 @@ function changedSinceRead(name: string): Error {
   return new Error(`"${name}" changed since you read it. Read it again with variable.get and review the change before writing.`)
 }
 
+// A revision is a hex hash, so the text "null" can only mean "the variable does not exist". Some clients send null as that text.
+function normalizeRevision(revision: string | null | undefined): string | null | undefined {
+  return revision === 'null' ? null : revision
+}
+
 export const environmentCommands = [
   defineCommand({
     id: 'environment.list',
@@ -203,7 +208,8 @@ export const environmentCommands = [
       expectedRevision: z.string().min(1).nullable().optional().describe('Revision from variable.get; null when the variable does not exist yet'),
     }),
     readOnly: false,
-    run: ({ workspaceId: id, scope, environmentId: env, name, value, secret, expectedRevision }) => {
+    run: ({ workspaceId: id, scope, environmentId: env, name, value, secret, expectedRevision: revision }) => {
+      const expectedRevision = normalizeRevision(revision)
       const updated = updateWorkspace(id, (workspace) => {
         const variables = variablesOf(workspace)
         if (scope === 'environment' && !env) throw new Error('environmentId is required for an environment variable.')
@@ -250,7 +256,8 @@ export const environmentCommands = [
     }),
     readOnly: false,
     destructive: true,
-    run: ({ workspaceId: id, scope, environmentId: env, name, expectedRevision }) => {
+    run: ({ workspaceId: id, scope, environmentId: env, name, expectedRevision: revision }) => {
+      const expectedRevision = normalizeRevision(revision)
       updateWorkspace(id, (workspace) => {
         const variables = variablesOf(workspace)
         if (expectedRevision !== undefined) {

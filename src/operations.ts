@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { findNode, findParentId, insertNode, isFolder, normalizeRequest, removeNode, updateNode } from './tree.js'
 import { summarize } from './redact.js'
-import type { ChangeOperation, PlannedChange, SyncTreeNode } from './types.js'
+import type { ChangeOperation, PlannedChange, ResponseDefinition, SyncTreeNode } from './types.js'
 
 export type OperationResult = { tree: SyncTreeNode[]; summary: PlannedChange['summary'][number] }
 
@@ -17,6 +17,7 @@ export function applyOperation(tree: SyncTreeNode[], operation: ChangeOperation)
     const parent = operation.parentId ? findNode(tree, operation.parentId) : undefined
     if (operation.parentId && (!parent || !isFolder(parent))) throw new Error(`Parent folder "${operation.parentId}" was not found.`)
     const request = normalizeRequest(operation.request)
+    assertDocumented(request)
     return { tree: insertNode(tree, operation.parentId, request), summary: { action: operation.action, target: request.name, after: summarize(request) } }
   }
   if (operation.action === 'update_request') {
@@ -26,6 +27,7 @@ export function applyOperation(tree: SyncTreeNode[], operation: ChangeOperation)
       { ...before, ...operation.patch, name: operation.patch.name ?? before.name, method: operation.patch.method ?? before.method, url: operation.patch.url ?? before.url },
       before,
     )
+    assertDocumented(updated)
     const result = updateNode(tree, operation.requestId, () => updated)
     return { tree: result.tree, summary: { action: operation.action, target: updated.name, before: summarize(before), after: summarize(updated) } }
   }
@@ -86,4 +88,28 @@ export function applyOperations(tree: SyncTreeNode[], operations: ChangeOperatio
     summary.push(result.summary)
   }
   return { tree: next, summary }
+}
+
+// Every request documents its responses, so a reader sees what each status returns. 101, 204 and 304 have no body.
+const BODYLESS_STATUSES = new Set(['101', '204', '304'])
+
+function assertDocumented(request: { name: string; auth?: { type: string }; responses?: ResponseDefinition[] }): void {
+  const responses = request.responses ?? []
+  if (!responses.length) {
+    throw new Error(`Request "${request.name}" needs at least one documented response. Add the success response with an example body, and the error responses.`)
+  }
+  for (const response of responses) {
+    const code = response.statusCode.trim()
+    if (!response.description.trim()) throw new Error(`Response ${code} of "${request.name}" needs a description.`)
+    if (!BODYLESS_STATUSES.has(code) && !response.content.some(item => item.example.trim())) {
+      throw new Error(`Response ${code} of "${request.name}" needs an example body.`)
+    }
+  }
+  if (!responses.some(response => /^(2\d\d|101)$/.test(response.statusCode.trim()))) {
+    throw new Error(`Request "${request.name}" needs a success response (2xx, or 101 for a WebSocket upgrade).`)
+  }
+  const usesAuth = request.auth !== undefined && request.auth.type !== 'none'
+  if (usesAuth && !responses.some(response => /^[45]\d\d$/.test(response.statusCode.trim()))) {
+    throw new Error(`Request "${request.name}" uses authentication, so it needs an error response (4xx or 5xx).`)
+  }
 }
