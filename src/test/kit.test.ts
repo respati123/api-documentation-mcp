@@ -38,11 +38,39 @@ describe('kit entries', () => {
 })
 
 describe('resolveInstallRoles', () => {
-  it('prefers an explicit role, otherwise derives unique projectRoles or returns null when unassigned', () => {
-    assert.deepEqual(resolveInstallRoles('qa', ['backend']), ['qa'])
-    assert.deepEqual(resolveInstallRoles(undefined, ['backend']), ['backend'])
-    assert.deepEqual(resolveInstallRoles(undefined, ['backend', 'devops', 'backend']), ['backend', 'devops'])
-    assert.equal(resolveInstallRoles(undefined, []), null)
+  it('returns null for owner without explicit roles so interactive multi-select runs', () => {
+    assert.equal(resolveInstallRoles([], 'owner', []), null)
+    assert.equal(resolveInstallRoles([], 'owner', ['backend']), null)
+  })
+
+  it('returns deduplicated explicit roles for owner', () => {
+    assert.deepEqual(resolveInstallRoles(['qa'], 'owner', []), ['qa'])
+    assert.deepEqual(resolveInstallRoles(['backend', 'pm', 'backend'], 'owner', ['qa']), ['backend', 'pm'])
+  })
+
+  it('uses assigned projectRoles for members without explicit roles', () => {
+    assert.deepEqual(resolveInstallRoles([], 'editor', ['backend']), ['backend'])
+    assert.deepEqual(resolveInstallRoles([], 'viewer', ['backend', 'devops', 'backend']), ['backend', 'devops'])
+  })
+
+  it('allows members to install a subset of their assigned projectRoles', () => {
+    assert.deepEqual(resolveInstallRoles(['backend'], 'editor', ['backend', 'qa']), ['backend'])
+    assert.deepEqual(resolveInstallRoles(['qa', 'backend', 'qa'], 'viewer', ['backend', 'qa']), ['qa', 'backend'])
+  })
+
+  it('rejects members requesting unassigned roles or having no assigned roles', () => {
+    assert.throws(
+      () => resolveInstallRoles(['pm'], 'editor', ['backend', 'qa']),
+      /Role pm is not assigned to your account in this workspace\. Assigned roles: backend, qa\./,
+    )
+    assert.throws(
+      () => resolveInstallRoles([], 'editor', []),
+      /No project role is assigned to your account in this workspace\. Ask the workspace owner to assign one\./,
+    )
+    assert.throws(
+      () => resolveInstallRoles(['backend'], 'viewer', []),
+      /No project role is assigned to your account in this workspace\. Ask the workspace owner to assign one\./,
+    )
   })
 })
 

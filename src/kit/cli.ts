@@ -1,7 +1,7 @@
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
-import { select } from '@inquirer/prompts'
+import { checkbox, select } from '@inquirer/prompts'
 import { type CloudCredentials, osKeychain, readCredentials } from '../cloud/credentials.js'
 import { callCloudTool } from '../cloud/rpc.js'
 import { parseArgs } from './args.js'
@@ -14,7 +14,7 @@ import { writeChangedFiles } from './write.js'
 const usage = `restriflow kit: install a role's agent kit into a project, or publish a kit folder
 
 USAGE:
-  restriflow kit install [role] [--workspace <id>] [--version <n>] [--layout claude|agents] [--dir <path>]
+  restriflow kit install [role...] [--workspace <id>] [--version <n>] [--layout claude|agents] [--dir <path>]
   restriflow kit update [--layout claude|agents] [--dir <path>] [--prune] [--yes]
   restriflow kit status [--layout claude|agents] [--dir <path>]
 
@@ -72,81 +72,91 @@ interface WorkspaceOption {
   projectRoles?: string[]
 }
 
-export function resolveInstallRoles(explicitRole: string | undefined, projectRoles: string[]): string[] | null {
-  if (explicitRole) return [explicitRole]
-  if (projectRoles.length > 0) return [...new Set(projectRoles)]
-  return null
+export function resolveInstallRoles(explicitRoles: string[], workspaceRole: string, projectRoles: string[]): string[] | null {
+  const requested = [...new Set(explicitRoles)]
+  const assigned = [...new Set(projectRoles)]
+  if (workspaceRole === 'owner') {
+    return requested.length > 0 ? requested : null
+  }
+  if (assigned.length === 0) {
+    throw new Error('No project role is assigned to your account in this workspace. Ask the workspace owner to assign one.')
+  }
+  if (requested.length === 0) return assigned
+  const unauthorized = requested.filter((role) => !assigned.includes(role))
+  if (unauthorized.length > 0) {
+    throw new Error(`Role ${unauthorized.join(', ')} is not assigned to your account in this workspace. Assigned roles: ${assigned.join(', ')}.`)
+  }
+  return requested
 }
 
 function isInteractive(): boolean {
   return Boolean(process.stdin.isTTY && process.stdout.isTTY)
 }
 
-async function install(explicitRole: string | undefined, flags: Flags): Promise<void> {
+async function install(explicitRoles: string[], flags: Flags): Promise<void> {
   const credentials = await signedIn()
   const dir = dirOf(flags)
   const version = versionOf(flags.version)
 
-  let workspaceId: string
-  let roles: string[]
-  let layout: KitLayout
+  const workspaces = (await call(credentials, 'workspaces_list', {})) as WorkspaceOption[]
+  if (workspaces.length === 0) throw new Error('No workspaces found for this account.')
 
-  if (explicitRole && typeof flags.workspace === 'string') {
-    workspaceId = flags.workspace
-    roles = [explicitRole]
-    layout = layoutOf(flags.layout)
+  let selectedWorkspace: WorkspaceOption
+  if (typeof flags.workspace === 'string') {
+    const match = workspaces.find((ws) => ws.id === flags.workspace)
+    if (!match) throw new Error(`Workspace ${flags.workspace} not found for this account.`)
+    selectedWorkspace = match
   } else {
-    const workspaces = (await call(credentials, 'workspaces_list', {})) as WorkspaceOption[]
-    if (workspaces.length === 0) throw new Error('No workspaces found for this account.')
+    if (!isInteractive()) throw new Error(usage)
+    const pickedId = await select({
+      message: 'Select a workspace',
+      choices: workspaces.map((ws) => ({
+        name: `${ws.name} (${ws.projectRoles?.length ? ws.projectRoles.join(', ') : ws.role})`,
+        value: ws.id,
+      })),
+    })
+    selectedWorkspace = workspaces.find((ws) => ws.id === pickedId)!
+  }
+  const workspaceId = selectedWorkspace.id
 
-    let selectedWorkspace: WorkspaceOption
-    if (typeof flags.workspace === 'string') {
-      const match = workspaces.find((ws) => ws.id === flags.workspace)
-      if (!match) throw new Error(`Workspace ${flags.workspace} not found for this account.`)
-      selectedWorkspace = match
-    } else {
-      if (!isInteractive()) throw new Error(usage)
-      const pickedId = await select({
-        message: 'Select a workspace',
-        choices: workspaces.map((ws) => ({
-          name: `${ws.name} (${ws.projectRoles?.length ? ws.projectRoles.join(', ') : ws.role})`,
-          value: ws.id,
-        })),
-      })
-      selectedWorkspace = workspaces.find((ws) => ws.id === pickedId)!
+  let roles: string[]
+  const resolved = resolveInstallRoles(explicitRoles, selectedWorkspace.role, selectedWorkspace.projectRoles ?? [])
+  if (resolved) {
+    roles = resolved
+  } else {
+    if (!isInteractive()) {
+      throw new Error('Specify at least one role to install: restriflow kit install <role...> --workspace <id>')
     }
-    workspaceId = selectedWorkspace.id
+    const listed = (await call(credentials, 'kit_items_list', { workspaceId, kind: 'role' })) as { items: Array<{ role: string }> }
+    const publishedRoles = [...new Set((listed.items ?? []).map((item) => item.role).filter((role) => role !== 'common'))]
+    if (publishedRoles.length === 0) throw new Error('No roles are published in this workspace yet.')
+    const assigned = new Set(selectedWorkspace.projectRoles ?? [])
+    roles = await checkbox({
+      message: 'Select roles to install:',
+      choices: publishedRoles.map((role) => ({ name: role, value: role, checked: assigned.has(role) })),
+      required: true,
+    })
+  }
 
-    const resolved = resolveInstallRoles(explicitRole, selectedWorkspace.projectRoles ?? [])
-    if (resolved) {
-      roles = resolved
-    } else {
-      if (!isInteractive()) {
-        throw new Error('No project role is assigned to your account in this workspace. Pass a role explicitly: restriflow kit install <role> --workspace <id>')
-      }
-      const listed = (await call(credentials, 'kit_items_list', { workspaceId, kind: 'role' })) as { items: Array<{ role: string }> }
-      const publishedRoles = [...new Set((listed.items ?? []).map((item) => item.role).filter((role) => role !== 'common'))]
-      if (publishedRoles.length === 0) throw new Error('No roles are published in this workspace yet.')
-      const pickedRole = await select({
-        message: 'No project role assigned in this workspace. Select a role to install:',
-        choices: publishedRoles.map((role) => ({ name: role, value: role })),
-      })
-      roles = [pickedRole]
-    }
+  if (version !== undefined && roles.length > 1) {
+    throw new Error('--version can only be used when installing a single role.')
+  }
 
-    if (flags.layout !== undefined) {
-      layout = layoutOf(flags.layout)
-    } else if (isInteractive()) {
-      layout = await select<KitLayout>({
-        message: 'Select target layout',
-        choices: [
-          { name: 'claude (.claude/)', value: 'claude' },
-          { name: 'agents (.agents/)', value: 'agents' },
-        ],
-      })
-    } else {
-      layout = 'claude'
-    }
+  let layout: KitLayout
+  if (flags.layout !== undefined) {
+    layout = layoutOf(flags.layout)
+  } else if (explicitRoles.length > 0 && typeof flags.workspace === 'string') {
+    layout = 'claude'
+  } else if (isInteractive()) {
+    layout = await select<KitLayout>({
+      message: 'Select target layout',
+      choices: [
+        { name: 'claude (.claude/)', value: 'claude' },
+        { name: 'agents (.agents/)', value: 'agents' },
+      ],
+    })
+  } else {
+    layout = 'claude'
   }
 
   const path = manifestPath(dir, layout)
@@ -255,14 +265,14 @@ async function push(folder: string | undefined, flags: Flags): Promise<void> {
 
 export async function runKit(args: string[]): Promise<void> {
   const { positional, flags } = parseArgs(args)
-  const [command, target] = positional
+  const [command, ...targets] = positional
   if (!command || command === 'help' || flags.help) {
     process.stdout.write(`${usage}\n`)
     return
   }
-  if (command === 'install') return install(target, flags)
+  if (command === 'install') return install(targets, flags)
   if (command === 'update') return update(flags)
   if (command === 'status') return status(flags)
-  if (command === 'push') return push(target, flags)
+  if (command === 'push') return push(targets[0], flags)
   throw new Error(`Unknown kit command: ${command}\n\n${usage}`)
 }
