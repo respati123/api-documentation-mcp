@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import { openSignInBox } from '../cloud/box.js'
 import { type Keychain, osKeychain, readCredentials, signOut, writeCredentials } from '../cloud/credentials.js'
-import { signIn } from '../cloud/login.js'
+import { browserCommand, signIn } from '../cloud/login.js'
 import { callCloudTool } from '../cloud/rpc.js'
 
 // Seals a token the way the portal does, so the loopback round trip runs against the real layout.
@@ -27,6 +27,11 @@ function sealLikePortal(clientPublicKey: string, token: string): string {
 }
 
 describe('cloud sign-in', () => {
+  it('hands the whole sign-in link to the browser on Windows, without a shell', () => {
+    const url = 'https://portal.test/desktop-login?desktopLoginState=a&redirect=b&pk=c'
+    assert.deepEqual(browserCommand('win32', url), ['rundll32', ['url.dll,FileProtocolHandler', url]])
+  })
+
   it('receives the sealed session on the loopback callback and returns the token', async () => {
     let opened = ''
     const pending = signIn(new URL('https://portal.test'), (url) => {

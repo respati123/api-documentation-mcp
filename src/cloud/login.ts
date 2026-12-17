@@ -5,6 +5,12 @@ import { openSignInBox } from './box.js'
 
 const signInTimeoutMs = 5 * 60_000
 
+// Windows: not `cmd /c start`, because cmd cuts the URL at the first `&`.
+export function browserCommand(platform: NodeJS.Platform, url: string): [string, string[]] {
+  if (platform === 'win32') return ['rundll32', ['url.dll,FileProtocolHandler', url]]
+  return [platform === 'darwin' ? 'open' : 'xdg-open', [url]]
+}
+
 // Opens the portal's sign-in page with a loopback address of this process. The page approves the session for this
 // attempt's public key and sends the sealed box back here. Only the matching state is accepted.
 export async function signIn(portal: URL, onUrl: (url: string) => void, timeoutMs = signInTimeoutMs): Promise<string> {

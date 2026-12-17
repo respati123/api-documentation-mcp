@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { cloudServer, osKeychain, readCredentials, signOut, writeCredentials } from './credentials.js'
-import { signIn } from './login.js'
+import { browserCommand, signIn } from './login.js'
 import { callCloudTool, listCloudTools } from './rpc.js'
 
 const usage = `restriflow cloud: sign in to RestriFlow cloud, then run its tools
@@ -12,8 +12,7 @@ USAGE:
   restriflow cloud call <tool> [json-args]    run one tool and print its JSON result`
 
 function openInBrowser(url: string): void {
-  const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open'
-  const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url]
+  const [opener, args] = browserCommand(process.platform, url)
   spawn(opener, args, { stdio: 'ignore', detached: true }).on('error', () => undefined).unref()
 }
 
