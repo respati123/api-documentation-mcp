@@ -203,6 +203,25 @@ describe('changes preview and apply', () => {
     await assert.rejects(run('changes.apply', { previewId: stale.previewId }), /changed after this preview/)
   })
 
+  it('creates a folder and the requests inside it in one previewed batch', async () => {
+    const folderId = globalThis.crypto.randomUUID()
+    const preview = (await run('changes.preview', {
+      workspaceId,
+      operations: [
+        { action: 'create_folder', id: folderId, parentId: null, name: 'Bundled' },
+        { action: 'create_request', parentId: folderId, request: { name: 'Login', method: 'POST', url: '/login' } },
+      ],
+    })) as { previewId: string; changes: unknown[] }
+    assert.equal(preview.changes.length, 2)
+    await run('changes.apply', { previewId: preview.previewId })
+    await assert.rejects(
+      run('changes.preview', { workspaceId, operations: [{ action: 'create_folder', id: folderId, parentId: null, name: 'Again' }] }),
+      /already in use/,
+    )
+    const { tree } = (await run('tree.get', { workspaceId })) as { tree: Array<{ name: string; children?: Array<{ name: string }> }> }
+    assert.deepEqual(tree.find((node) => node.name === 'Bundled')?.children?.map((child) => child.name), ['Login'])
+  })
+
   it('keeps a preview on disk for the next process, private, until it is applied or expires', async () => {
     const preview = async (name: string) => {
       const { previewId } = (await run('changes.preview', { workspaceId, operations: [{ action: 'create_folder', parentId: null, name }] })) as { previewId: string }

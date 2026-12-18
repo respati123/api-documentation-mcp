@@ -54,6 +54,23 @@ restriflow desktop call changes.preview '{"workspaceId":"<id>","operations":[{"a
 
 A new folder has no usable id until it is applied. To add requests to a new folder, preview and apply the folder first, read its id with `tree.get`, then preview the requests. Tell the user about both steps at the start. A preview is valid for 10 minutes.
 
+## References
+
+A reference fills a field from a saved response of another request, or from the request itself. It is written inside `{{ }}`:
+
+- `{{response.<requestId>.body.$.<path>}}`: a value from the JSON body of the last saved 2xx response of that request, such as `{{response.login.body.$.data.token}}`.
+- `{{response.<requestId>.raw}}`, `{{response.<requestId>.header.<name>}}`, `{{response.<requestId>.url}}`.
+- `{{request.name}}`, `{{request.folder}}`, `{{request.url}}`, `{{request.query.<name>}}`, `{{request.header.<name>}}`.
+- An option after `|`: `|trigger=noHistory` sends the source request once when it has no saved response. `|trigger=expired,maxAge=<seconds>` sends it again when its saved response is older than that. The default, `never`, waits until the user sends the request.
+
+Rules:
+
+- A saved response belongs to one environment and exists only after the source request was sent there. Say so when a reference reports that a response is missing.
+- `changes.preview` and `variable.set` refuse a reference with a wrong attribute, path, or option, before anything is written. The message says what to fix.
+- Variable names cannot start with `response.` or `request.`. Those prefixes are reserved.
+- A dry run never sends the source request. It reports the missing response instead.
+- Values that a reference reads are shown as `<redacted>` in the output of `request.send`, including the URL of a dry run.
+
 ## Documentation
 
 When you create or change a request, or the user asks for better docs, follow sections 5 and 5a of the guide: read the backend code first, write in English, and commit before and after replacing existing docs so the history keeps the old text.
@@ -76,6 +93,7 @@ restriflow desktop call sync.push '{"previewId":"<id>"}'
 
 - Never print, copy, or invent a token, password, or key. Use variables such as `{{accessToken}}` and `{{apiKey}}`, and tell the user that secret values are entered in the desktop app.
 - `variable.set` cannot change an existing secret value. Say so if the user asks you to.
+- A value that a reference reads is hidden in the output of `request.send`, even when the server sends it back.
 
 ## When something fails
 

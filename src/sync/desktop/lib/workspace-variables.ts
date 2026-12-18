@@ -1,4 +1,13 @@
-import { isResponseReference, resolveResponseReference, type SavedResponses } from './response-references.js'
+import {
+  containsReference,
+  isReference,
+  isResponseReference,
+  type RequestReferenceInfo,
+  ResponseReferenceError,
+  resolveRequestReference,
+  resolveResponseReference,
+  type SavedResponses,
+} from './response-references.js'
 import type { RequestAuth, RequestNode } from '../shared/models/api-node.model.js'
 import { isRecord } from '../shared/utils/record.js'
 
@@ -22,9 +31,9 @@ export type WorkspaceVariables = {
 
 export const workspaceVariablesChangeId = '__workspace_variables__'
 
-// The response. prefix is reserved for saved response references. A variable with that name is never used.
+// The response. and request. prefixes are reserved for references. A variable with that name is never used.
 export function isReservedVariableName(name: string): boolean {
-  return name.trim().startsWith('response.')
+  return isReference(name)
 }
 
 export function emptyWorkspaceVariables(): WorkspaceVariables {
@@ -99,17 +108,77 @@ function replaceAuthVariables(auth: RequestAuth, replace: (value: string) => str
   }
 }
 
+// Resolves one reference. A request reference needs the request being sent, so it is refused without one.
+function resolveReferenceText(reference: string, savedResponses: SavedResponses, info?: RequestReferenceInfo): string {
+  if (isResponseReference(reference)) return resolveResponseReference(reference, savedResponses)
+  if (!info) throw new ResponseReferenceError('invalid', `The reference "{{${reference}}}" needs the request being sent.`)
+  return resolveRequestReference(reference, info)
+}
+
+// Fills the references in a variable's value. A reference that is not resolved stays as it is when keepUnresolved is set.
+function fillReferences(value: string, savedResponses: SavedResponses, info: RequestReferenceInfo, keepUnresolved: boolean): string {
+  return value.replace(/\{\{\s*((?:response|request)\.[^{}]+?)\s*\}\}/g, (match, reference: string) => {
+    try {
+      return resolveReferenceText(reference.trim(), savedResponses, info)
+    } catch (error) {
+      if (keepUnresolved && isUnresolved(error)) return match
+      throw error
+    }
+  })
+}
+
+function isUnresolved(error: unknown): boolean {
+  return error instanceof ResponseReferenceError && (error.code === 'missing-response' || error.code === 'missing-path')
+}
+
+// The value a script reads for a variable whose value holds references. Scripts never send requests, so a reference without a saved response gives undefined.
+export function resolveVariableValue(value: string, savedResponses: SavedResponses): string | undefined {
+  if (!containsReference(value)) return value
+  try {
+    return value.replace(/\{\{\s*((?:response|request)\.[^{}]+?)\s*\}\}/g, (_match, reference: string) =>
+      resolveReferenceText(reference.trim(), savedResponses),
+    )
+  } catch (error) {
+    if (error instanceof ResponseReferenceError) return undefined
+    throw error
+  }
+}
+
+export type ResolveOptions = {
+  // Keeps a reference that has no saved response yet as written, so a client code preview can still show the request.
+  keepUnresolvedReferences?: boolean
+}
+
 export function resolveRequestVariables<T extends RequestNode>(
   request: T,
   values: Record<string, string>,
   savedResponses: SavedResponses = new Map(),
+  folder = '',
+  options: ResolveOptions = {},
 ): T {
+  const referenceInfo: RequestReferenceInfo = {
+    name: request.name,
+    folder,
+    url: request.url,
+    query: request.params ?? [],
+    headers: request.headers ?? [],
+  }
+  const keepUnresolved = options.keepUnresolvedReferences === true
   const replace = (value: string) =>
-    value.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (_match, rawName: string) => {
+    value.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (match, rawName: string) => {
       const name = rawName.trim()
-      if (isResponseReference(name)) return resolveResponseReference(name, savedResponses)
+      if (isReference(name)) {
+        try {
+          return resolveReferenceText(name, savedResponses, referenceInfo)
+        } catch (error) {
+          if (keepUnresolved && isUnresolved(error)) return match
+          throw error
+        }
+      }
       if (!Object.hasOwn(values, name)) throw new Error(`Variable "{{${name}}}" is not defined in the global scope or active environment.`)
-      return values[name]
+      const stored = values[name]
+      // A variable whose value is a reference is resolved one level, so the reference inside it is filled too.
+      return containsReference(stored) ? fillReferences(stored, savedResponses, referenceInfo, keepUnresolved) : stored
     })
   const auth = request.auth ? replaceAuthVariables(request.auth, replace) : request.auth
   const bodyMode = request.bodyMode ?? (request.body.trim() ? 'json' : 'none')

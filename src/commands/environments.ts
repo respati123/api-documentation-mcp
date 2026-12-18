@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { defineCommand } from '../registry.js'
 import { hashRaw, readWorkspace, secretFingerprint, updateWorkspace } from '../store.js'
 import { variableNameSchema, variableValueSchema } from '../schemas.js'
+import { assertReferences } from '../response-references.js'
 import type { StoredWorkspace, WorkspaceEnvironment, WorkspaceVariable, WorkspaceVariables } from '../types.js'
 
 const workspaceId = z.string().min(1).describe('Workspace id from workspace.list')
@@ -217,6 +218,7 @@ export const environmentCommands = [
           throw new Error(`"${name}" is a secret. Change its value in the desktop app.`)
         }
         if (secret === true && value) throw new Error(`"${name}" is a secret. Enter its value in the desktop app.`)
+        if (value) assertReferences(value)
         const row: WorkspaceVariable = {
           id: existing?.id ?? randomUUID(),
           name,

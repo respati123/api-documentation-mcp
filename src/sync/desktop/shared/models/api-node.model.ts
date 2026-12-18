@@ -75,6 +75,8 @@ export const requestNodeSchema = z.object({
   openApiSchemas: z.record(z.string(), z.unknown()).optional(),
   deprecated: z.boolean().optional(),
   deprecationReason: z.string().optional(),
+  // Set by the server when a commit changes this request. It decides which side of a merge conflict wins.
+  updatedAt: z.string().optional(),
 })
 export type RequestNode = z.infer<typeof requestNodeSchema>
 
@@ -82,6 +84,7 @@ export const folderNodeSchema = z.object({
   id: z.string(),
   kind: z.literal('folder'),
   name: z.string(),
+  updatedAt: z.string().optional(),
   get children() {
     return z.array(apiNodeSchema)
   },

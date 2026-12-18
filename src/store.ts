@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { liveSavedResponseIds, pruneSavedResponses, removeSavedResponses } from './saved-responses.js'
 import type { StoredWorkspace } from './types.js'
 
 // The desktop app pins its data folder to "restriflow" on every platform (see desktop/src/main/index.ts).
@@ -105,6 +106,9 @@ export function updateWorkspace(workspaceId: string, change: (workspace: StoredW
     const next = change(workspace, raw)
     db.prepare('UPDATE workspaces SET data = ? WHERE id = ?').run(JSON.stringify(next), workspaceId)
     db.exec('COMMIT;')
+    // Saved responses of deleted requests and environments are removed, so their tokens do not stay on disk. Best effort.
+    const live = liveSavedResponseIds(next)
+    void pruneSavedResponses(dataDirectory(), workspaceId, live.requestIds, live.environmentIds).catch(() => undefined)
     return next
   } catch (error) {
     db.exec('ROLLBACK;')
@@ -125,6 +129,7 @@ export function deleteWorkspace(workspaceId: string): void {
     db.prepare('DELETE FROM commits WHERE workspace_id = ?').run(workspaceId)
     db.prepare('DELETE FROM workspaces WHERE id = ?').run(workspaceId)
     db.exec('COMMIT;')
+    void removeSavedResponses(dataDirectory(), workspaceId).catch(() => undefined)
   } catch (error) {
     db.exec('ROLLBACK;')
     throw error

@@ -1,3 +1,4 @@
+import { followTreeOrder } from './tree-order.js'
 import {
   emptyWorkspaceVariables,
   shareableWorkspaceVariables,
@@ -43,10 +44,12 @@ function sameEntry(left: FlatNode | undefined, right: FlatNode | undefined) {
   )
 }
 
+// updatedAt is stamped by the server when a commit changes a node. It says when, not what, so it is left out.
 function comparableNode(node: FlatResource): FlatResource {
-  if (node.kind !== 'request') return node
-  const { bodyPath: _bodyPath, ...request } = node
-  return { ...request, ...(node.bodyFields ? { bodyFields: node.bodyFields.map(({ filePath: _filePath, ...field }) => field) } : {}) }
+  const { updatedAt: _updatedAt, ...base } = node
+  if (base.kind !== 'request') return base
+  const { bodyPath: _bodyPath, ...request } = base
+  return { ...request, ...(base.bodyFields ? { bodyFields: base.bodyFields.map(({ filePath: _filePath, ...field }) => field) } : {}) }
 }
 
 export function getWorkspaceChanges(
@@ -90,21 +93,25 @@ export function buildStagedSnapshot(baseTree: ApiNode[], workingTree: ApiNode[],
     else selected.delete(id)
   }
 
-  const childrenByParent = new Map<string, Array<[string, FlatNode]>>()
-  for (const [id, entry] of selected) {
+  // Siblings start in base order. A staged node is then placed where it sits in the working tree.
+  const rank = (id: string) => base.get(id)?.order ?? Number.MAX_SAFE_INTEGER
+  const lists = new Map<string, string[]>()
+  const ids = [...selected.keys()].sort((a, b) => rank(a) - rank(b))
+  for (const id of ids) {
+    const entry = selected.get(id)
+    if (!entry) continue
     const parentId = entry.parentId && selected.has(entry.parentId) ? entry.parentId : ''
-    const children = childrenByParent.get(parentId) ?? []
-    children.push([id, entry])
-    childrenByParent.set(parentId, children)
+    lists.set(parentId, [...(lists.get(parentId) ?? []), id])
   }
+  followTreeOrder(lists, workingTree, new Set([...stagedIds].filter((id) => working.has(id))))
 
   function build(parentId: string): ApiNode[] {
-    return (childrenByParent.get(parentId) ?? [])
-      .sort((a, b) => a[1].order - b[1].order)
-      .map(([, entry]) => {
-        if (entry.node.kind === 'request') return entry.node
-        return { ...entry.node, children: build(entry.node.id) }
-      })
+    return (lists.get(parentId) ?? []).flatMap((id): ApiNode[] => {
+      const entry = selected.get(id)
+      if (!entry) return []
+      if (entry.node.kind === 'request') return [entry.node]
+      return [{ ...entry.node, children: build(id) }]
+    })
   }
   return build('')
 }

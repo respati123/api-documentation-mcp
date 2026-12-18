@@ -1,5 +1,6 @@
 // The desktop app's database, read and written the way the app does it.
-import { activeAccountId, database, hashRaw, readWorkspace } from '../store.js'
+import { liveSavedResponseIds, pruneSavedResponses } from '../saved-responses.js'
+import { activeAccountId, dataDirectory, database, hashRaw, readWorkspace } from '../store.js'
 import { normalizeSharedVariables, normalizeTree } from './desktop/features/collection/index.js'
 import { normalizeWorkspaceVariables, shareableWorkspaceVariables } from './desktop/lib/workspace-variables.js'
 
@@ -58,6 +59,9 @@ export function workspaceWriter(initialRaw: string) {
       })
       db.prepare('UPDATE workspaces SET data = ? WHERE id = ?').run(data, workspace.id)
       db.exec('COMMIT;')
+      // Saved responses of requests or environments this copy no longer has are removed. Best effort.
+      const live = liveSavedResponseIds(workspace)
+      void pruneSavedResponses(dataDirectory(), workspace.id, live.requestIds, live.environmentIds).catch(() => undefined)
       seen = hashRaw(data)
       return true
     } catch (error) {

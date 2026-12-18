@@ -136,7 +136,7 @@ Do this when the user asks to update, improve, or add detail to documentation.
 - request.send never re-sends the referred request. If the referred request has no saved response yet, the send stops and names it. Send that request first.
 - A successful request.send saves its 200 response for later references. Responses are saved only in the local data folder, never synced.
 - Saved values are real values, so they are sent as they are. The send output hides tokens in headers and JSON bodies, but the value still goes to the server the request calls. Do not point a saved token at a server the user does not trust.
-- Names that start with "response." cannot be used for variables.
+- Names that start with "response." or "request." cannot be used for variables. They are reserved for references.
 
 ## 8c. Commit, pull, and push
 - Run sync_status first. It shows uncommitted changes, unpushed commits, and whether the cloud is newer.

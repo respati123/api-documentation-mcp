@@ -17,6 +17,7 @@ const files = [
   'features/sync/workflows/push-workflow.test.ts',
   'lib/merge.ts',
   'lib/response-references.ts',
+  'lib/tree-order.ts',
   'lib/workspace-changes.ts',
   'lib/workspace-changes.test.ts',
   'lib/workspace-variables.ts',

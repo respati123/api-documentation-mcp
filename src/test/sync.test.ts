@@ -136,38 +136,30 @@ describe('commit and push', () => {
 })
 
 describe('pull and resolve', () => {
-  it('fast-forwards, and refuses over uncommitted changes', async () => {
+  it('fast-forwards, and keeps uncommitted changes on top of the cloud head', async () => {
     cloud.head = 'c1'
     cloud.tree = [request('login', '/login'), request('logout', '/logout')]
     edit((workspace) => (workspace.tree[0].url = '/mine'))
-    await assert.rejects(async () => run('sync.pull'), /Commit them first/)
-    edit((workspace) => (workspace.tree[0].url = '/login'))
-    const pulled = await run('sync.pull')
-    assert.deepEqual(pulled.changes, ['Added: Request "GET logout"'])
-    assert.equal(readCopy('w').workspace.tree.length, 2)
+    await run('sync.pull')
+    const { workspace } = readCopy('w')
+    assert.equal(workspace.baseCommitId, 'c1')
+    assert.equal((workspace.tree[0] as any).url, '/mine')
+    assert.equal((workspace.baseTree[0] as any).url, '/login')
+    assert.equal(workspace.baseTree.length, 2)
   })
 
-  it('lists conflicts in words, changes nothing until the approved choices are applied', async () => {
+  it('replaces local commits with the cloud head and keeps the local edit as a change', async () => {
     edit((workspace) => (workspace.tree[0].url = '/mine'))
     await run('sync.commit', { message: 'mine' })
     cloud.head = 'c1'
     cloud.tree = [request('login', '/login', 'theirs')]
 
-    const pulled = await run('sync.pull')
-    assert.equal(pulled.state, 'conflicts')
-    assert.equal(pulled.conflicts[0].onThisDevice, 'changed URL')
-    assert.equal(pulled.conflicts[0].onCloud, 'changed body')
-    assert.equal(readCopy('w').workspace.tree[0].kind === 'request' && (readCopy('w').workspace.tree[0] as any).url, '/mine')
-
-    await assert.rejects(async () => run('sync.resolve_preview', { choices: [{ id: 'other', use: 'cloud' }] }), /Choose a side/)
-    const preview = await run('sync.resolve_preview', { choices: [{ id: 'login', use: 'cloud' }] })
-    assert.match(preview.decisions[0].consequence, /URL is lost/)
-    assert.equal(listCommits('w').length, 1)
-
-    assert.equal((await run('sync.resolve', { previewId: preview.previewId })).resolved, true)
-    assert.equal((readCopy('w').workspace.tree[0] as any).body, 'theirs')
-    assert.equal(readCopy('w').workspace.baseCommitId, 'c1')
-    assert.equal(listCommits('w').length, 2)
+    await run('sync.pull')
+    const { workspace } = readCopy('w')
+    assert.equal(workspace.baseCommitId, 'c1')
+    assert.equal(workspace.localHeadId, 'c1')
+    assert.equal((workspace.tree[0] as any).url, '/mine')
+    assert.equal((workspace.baseTree[0] as any).body, 'theirs')
   })
 
   it('leaves workspaces that sync by branch to the desktop app', async () => {

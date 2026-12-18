@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { findNode, findParentId, insertNode, isFolder, normalizeRequest, removeNode, updateNode } from './tree.js'
 import { summarize } from './redact.js'
+import { assertReferences } from './response-references.js'
 import type { ChangeOperation, PlannedChange, SyncTreeNode } from './types.js'
 
 export type OperationResult = { tree: SyncTreeNode[]; summary: PlannedChange['summary'][number] }
@@ -10,13 +11,16 @@ export function applyOperation(tree: SyncTreeNode[], operation: ChangeOperation)
   if (operation.action === 'create_folder') {
     const parent = operation.parentId ? findNode(tree, operation.parentId) : undefined
     if (operation.parentId && (!parent || !isFolder(parent))) throw new Error(`Parent folder "${operation.parentId}" was not found.`)
-    const folder = { id: randomUUID(), kind: 'folder' as const, name: operation.name.trim(), children: [] }
+    const id = operation.id ?? randomUUID()
+    if (findNode(tree, id)) throw new Error(`Folder id "${id}" is already in use.`)
+    const folder = { id, kind: 'folder' as const, name: operation.name.trim(), children: [] }
     return { tree: insertNode(tree, operation.parentId, folder), summary: { action: operation.action, target: folder.name, after: summarize(folder) } }
   }
   if (operation.action === 'create_request') {
     const parent = operation.parentId ? findNode(tree, operation.parentId) : undefined
     if (operation.parentId && (!parent || !isFolder(parent))) throw new Error(`Parent folder "${operation.parentId}" was not found.`)
     const request = normalizeRequest(operation.request)
+    assertReferences(JSON.stringify(request))
     return { tree: insertNode(tree, operation.parentId, request), summary: { action: operation.action, target: request.name, after: summarize(request) } }
   }
   if (operation.action === 'update_request') {
@@ -26,6 +30,7 @@ export function applyOperation(tree: SyncTreeNode[], operation: ChangeOperation)
       { ...before, ...operation.patch, name: operation.patch.name ?? before.name, method: operation.patch.method ?? before.method, url: operation.patch.url ?? before.url },
       before,
     )
+    assertReferences(JSON.stringify(updated))
     const result = updateNode(tree, operation.requestId, () => updated)
     return { tree: result.tree, summary: { action: operation.action, target: updated.name, before: summarize(before), after: summarize(updated) } }
   }
