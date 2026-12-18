@@ -1,8 +1,7 @@
-import { firstRequestId, normalizeSharedTree, normalizeSharedVariables, normalizeTree } from '../../collection/index.js'
-import { mergeTreeSnapshots, type SyncConflict, stripLocalFilePaths } from '../../../lib/merge.js'
+import { firstRequestId, normalizeSharedTree, normalizeSharedVariables } from '../../collection/index.js'
+import { mergeTreeSnapshots, type SyncConflict } from '../../../lib/merge.js'
 import {
   mergeWorkspaceVariables,
-  preserveLocalSecretValues,
   shareableWorkspaceVariables,
   type WorkspaceVariables,
   workspaceVariablesChangeId,
@@ -34,7 +33,10 @@ export type PullDeps = {
   variables: WorkspaceVariables
   activeEnvironmentId: string | null
   translate: (key: PullKey) => string
-  pullCloud: (input: { token: string; cloudId: string }) => Promise<{ headCommitId: string; tree: unknown[]; variables: unknown }>
+  pullCloud: (input: {
+    token: string
+    cloudId: string
+  }) => Promise<{ headCommitId: string; tree: unknown[]; variables: unknown; usesBranches?: boolean }>
   listCommits: (workspaceId: string) => Promise<LocalCommit[]>
   // False when the app refused the save, because the workspace changed outside it. The pull then applies nothing.
   saveWorkspace: (workspace: LocalWorkspace) => Promise<boolean>
@@ -56,118 +58,45 @@ export type PullOutcome =
   | { kind: 'applied'; message: string; applied: Applied }
   | { kind: 'conflicts'; message: string; pending: PendingMergeState }
   | { kind: 'failed'; message: string }
+  // The collections sync by branch now. The head is not the content to pull, so the caller runs the branch pull.
+  | { kind: 'branches' }
 
-const sameJson = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right)
-
-// Brings the cloud version into the workspace: a fast-forward when nothing local is unpublished, a merge commit when it is, or a conflict list when a merge cannot decide alone.
+// Brings the cloud head into the workspace. Local commits are replaced by the cloud head, and the local tree and variables stay as changes on top of it, so nothing local is lost.
 export async function pullWorkspaceChanges(deps: PullDeps): Promise<PullOutcome> {
   const { workspace } = deps
   if (!workspace.cloudId) return { kind: 'failed', message: deps.translate('failed') }
   try {
     const remote = await deps.pullCloud({ token: deps.token, cloudId: workspace.cloudId })
+    if (remote.usesBranches) return { kind: 'branches' }
     const remoteTree = normalizeSharedTree(remote.tree)
     const remoteVariables = normalizeSharedVariables(remote.variables)
     if (remote.headCommitId === workspace.baseCommitId) return { kind: 'upToDate', message: deps.translate('upToDate') }
 
-    const commits = await deps.listCommits(workspace.id)
-    const localCommit = commits.find((item) => item.id === workspace.localHeadId)
-    const expectedTree = localCommit?.tree ?? workspace.baseTree
-    const expectedVariables = normalizeSharedVariables(localCommit?.variables ?? workspace.baseVariables)
-    if (
-      !sameJson(stripLocalFilePaths(expectedTree), stripLocalFilePaths(deps.tree)) ||
-      !sameJson(expectedVariables, shareableWorkspaceVariables(deps.variables))
-    ) {
-      return { kind: 'blocked', message: deps.translate('blocked') }
-    }
-
-    if (workspace.localHeadId === workspace.baseCommitId) {
-      const nextVariables = preserveLocalSecretValues(remoteVariables, deps.variables)
-      const nextEnvironmentId =
-        deps.activeEnvironmentId && remoteVariables.environments.some((environment) => environment.id === deps.activeEnvironmentId)
-          ? deps.activeEnvironmentId
-          : (remoteVariables.environments[0]?.id ?? null)
-      const updated: LocalWorkspace = {
-        ...workspace,
-        tree: remoteTree,
-        baseTree: remoteTree,
-        variables: nextVariables,
-        baseVariables: remoteVariables,
-        activeEnvironmentId: nextEnvironmentId,
-        baseCommitId: remote.headCommitId,
-        localHeadId: remote.headCommitId,
-      }
-      if (!(await deps.saveWorkspace(updated))) return { kind: 'failed', message: deps.translate('saveRefused') }
-      return {
-        kind: 'applied',
-        message: deps.translate('pulled'),
-        applied: {
-          workspace: updated,
-          tree: remoteTree,
-          variables: nextVariables,
-          activeEnvironmentId: nextEnvironmentId,
-          selectedRequestId: firstRequestId(remoteTree),
-          mergeCommit: null,
-        },
-      }
-    }
-
-    const baseVariables = normalizeSharedVariables(workspace.baseVariables)
-    const merged = mergeTreeSnapshots(normalizeTree(workspace.baseTree), deps.tree, remoteTree, {})
-    const variableMerge = mergeWorkspaceVariables(baseVariables, deps.variables, remoteVariables)
-    if (merged.unresolved.length || variableMerge.conflict) {
-      return {
-        kind: 'conflicts',
-        message: deps.translate('conflicts'),
-        pending: {
-          remoteHeadId: remote.headCommitId,
-          remoteTree,
-          localTree: deps.tree,
-          baseTree: normalizeTree(workspace.baseTree),
-          localHeadId: workspace.localHeadId ?? workspace.baseCommitId ?? '',
-          conflicts: merged.conflicts,
-          remoteVariables,
-          localVariables: deps.variables,
-          baseVariables,
-          variableConflict: variableMerge.conflict,
-        },
-      }
-    }
-
-    const mergeCommit: LocalCommit = {
-      id: crypto.randomUUID(),
-      parentIds: [workspace.localHeadId ?? workspace.baseCommitId ?? '', remote.headCommitId].filter(Boolean),
-      message: 'Merge remote changes',
-      tree: merged.tree,
-      variables: shareableWorkspaceVariables(variableMerge.variables),
-      createdAt: new Date().toISOString(),
-      pushed: false,
-    }
-    await deps.saveCommit(workspace.id, mergeCommit)
     const nextEnvironmentId =
-      deps.activeEnvironmentId && variableMerge.variables.environments.some((environment) => environment.id === deps.activeEnvironmentId)
+      deps.activeEnvironmentId && remoteVariables.environments.some((environment) => environment.id === deps.activeEnvironmentId)
         ? deps.activeEnvironmentId
-        : (variableMerge.variables.environments[0]?.id ?? null)
+        : (remoteVariables.environments[0]?.id ?? null)
     const updated: LocalWorkspace = {
       ...workspace,
-      tree: merged.tree,
+      tree: deps.tree,
       baseTree: remoteTree,
-      variables: variableMerge.variables,
+      variables: deps.variables,
       baseVariables: remoteVariables,
       activeEnvironmentId: nextEnvironmentId,
       baseCommitId: remote.headCommitId,
-      localHeadId: mergeCommit.id,
+      localHeadId: remote.headCommitId,
     }
     if (!(await deps.saveWorkspace(updated))) return { kind: 'failed', message: deps.translate('saveRefused') }
     return {
       kind: 'applied',
-      message: deps.translate('merged'),
+      message: deps.translate('pulled'),
       applied: {
         workspace: updated,
-        tree: merged.tree,
-        variables: variableMerge.variables,
+        tree: deps.tree,
+        variables: deps.variables,
         activeEnvironmentId: nextEnvironmentId,
-        selectedRequestId: firstRequestId(merged.tree),
-        mergeCommit,
+        selectedRequestId: firstRequestId(deps.tree),
+        mergeCommit: null,
       },
     }
   } catch (error) {
@@ -196,7 +125,7 @@ export async function resolvePendingMerge(deps: ResolveDeps): Promise<ResolveOut
     pending.remoteVariables,
     choices[workspaceVariablesChangeId],
   )
-  if (merged.unresolved.length || (variableMerge.conflict && !choices[workspaceVariablesChangeId])) return { kind: 'incomplete' }
+  if (variableMerge.conflict && !choices[workspaceVariablesChangeId]) return { kind: 'incomplete' }
 
   const commit: LocalCommit = {
     id: crypto.randomUUID(),

@@ -61,7 +61,7 @@ export type StoredWorkspace = {
   [key: string]: unknown
 }
 
-export type CreateFolderOperation = { action: 'create_folder'; parentId: string | null; name: string }
+export type CreateFolderOperation = { action: 'create_folder'; id?: string; parentId: string | null; name: string }
 export type CreateRequestOperation = { action: 'create_request'; parentId: string | null; request: Partial<SyncRequest> & Pick<SyncRequest, 'name' | 'method' | 'url'> }
 export type UpdateRequestOperation = { action: 'update_request'; requestId: string; patch: Partial<SyncRequest> }
 export type RenameFolderOperation = { action: 'rename_folder'; folderId: string; name: string }

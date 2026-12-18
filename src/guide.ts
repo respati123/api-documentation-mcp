@@ -136,7 +136,9 @@ Do this when the user asks to update, improve, or add detail to documentation.
 - request.send never re-sends the referred request. If the referred request has no saved response yet, the send stops and names it. Send that request first.
 - A successful request.send saves its 200 response for later references. Responses are saved only in the local data folder, never synced.
 - Saved values are real values, so they are sent as they are. The send output hides tokens in headers and JSON bodies, but the value still goes to the server the request calls. Do not point a saved token at a server the user does not trust.
-- Names that start with "response." cannot be used for variables.
+- Names that start with "response." or "request." cannot be used for variables. They are reserved for references.
+- response_list shows which requests have a saved response in an environment, without bodies. response_get reads one, with tokens hidden, so you can pick the JSON path a reference reads. Each environment keeps its own saved responses, and the active one is used when no environmentId is given.
+- response_delete removes one saved response, only with confirm=true after the user agreed. A reference to it waits until the request is sent again.
 
 ## 8c. Commit, pull, and push
 - Run sync_status first. It shows uncommitted changes, unpushed commits, and whether the cloud is newer.
@@ -147,9 +149,19 @@ Do this when the user asks to update, improve, or add detail to documentation.
 - Then call sync_resolve_preview, wait for approval, and call sync_resolve in a later turn. If the lost side had a change worth keeping, add it again afterwards with changes_preview.
 - Report all of this in the user's language and in plain words, naming requests and folders. Do not paste JSON or ids.
 
+## 8d. History and changes
+- sync_history lists the commits on this device, newest first. sync_diff describes what changed, in plain words: the uncommitted changes, or what one commit changed against its first parent. It names items and changed fields and never shows values.
+- Use them before you commit, to write a message that says what changed, and before a push, to tell the user which commits go.
+
+## 8e. OpenAPI and client code
+- openapi_export returns an OpenAPI 3 document as text, for the whole workspace or one folder, in JSON or YAML. Literal secrets are hidden. Nothing is written to disk.
+- openapi_import_preview turns an OpenAPI document into folders and requests and returns a preview, as changes_preview does. Show it, ask the user to approve that exact preview, and stop. Call changes_apply only in a later turn. Schemas of components are not imported when the preview says schemasSkipped.
+- request_client_code returns a cURL command for one request. Variables and references stay as written and literal secrets are hidden, so it is a template, not a command to run as it is.
+
 ## 9. Limits
 - Edits to a cloud workspace change only this device's local copy until they are committed and pushed. Deleting or renaming a cloud workspace is done in the desktop app.
-- Workspaces that sync collections by branch are pulled and pushed in the desktop app.
+- Workspaces that sync collections by branch are pulled and pushed in the desktop app. Switching the branch a copy follows is done there too.
+- The send history of the desktop app lives only in that session and is not saved, so there is nothing to read. Scripts are stored but never run here: their results, such as apidocs.check, are shown only in the app.
 - Viewer workspaces refuse writes.
 - Secret values are never returned. environment_list shows them as <secret>.
 `

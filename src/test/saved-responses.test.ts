@@ -4,7 +4,15 @@ import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, beforeEach, describe, it } from 'node:test'
-import { maxSavedBodyBytes, listSavedResponses, readSavedResponse, responseFilePath, saveResponse } from '../saved-responses.js'
+import {
+  liveSavedResponseIds,
+  listSavedResponses,
+  maxSavedBodyBytes,
+  pruneSavedResponses,
+  readSavedResponse,
+  responseFilePath,
+  saveResponse,
+} from '../saved-responses.js'
 import { referencedRequestIds, resolveResponseReference, type SavedResponseSnapshot } from '../response-references.js'
 import { sendRequest } from '../send.js'
 import type { StoredWorkspace, SyncRequest } from '../types.js'
@@ -14,6 +22,7 @@ const login: SavedResponseSnapshot = {
   savedAt: '2026-11-10T10:00:00.000Z',
   status: 200,
   statusText: 'OK',
+  url: 'https://api.example.com/login',
   headers: { location: '/users/1' },
   body: JSON.stringify({ data: { accessToken: 'abc.def', id: 7, roles: ['admin', 'dev'], nothing: null } }),
   truncated: false,
@@ -69,7 +78,7 @@ describe('resolveResponseReference', () => {
 
   it('refuses a request id that is not a plain id, and an unknown attribute', () => {
     assert.throws(() => resolveResponseReference('response...body.$.x', saved), /is not a valid request id/)
-    assert.throws(() => resolveResponseReference('response.login.url', saved), /Unknown response attribute "url"/)
+    assert.throws(() => resolveResponseReference('response.login.cookie', saved), /Unknown response attribute "cookie"/)
   })
 })
 
@@ -83,32 +92,32 @@ describe('saved response files', () => {
   })
 
   it('writes one file per request, reads it back, and lists it without the body', async () => {
-    assert.equal(await saveResponse(dataDir, { workspaceId: 'local-default', requestId: 'login', status: 200, statusText: 'OK', headers: {}, body: '{"a":1}' }), true)
+    assert.equal(await saveResponse(dataDir, { workspaceId: 'local-default', requestId: 'login', environmentId: null, url: 'https://x.example.com/', status: 200, statusText: 'OK', headers: {}, body: '{"a":1}' }), true)
 
-    const read = await readSavedResponse(dataDir, 'local-default', 'login')
+    const read = await readSavedResponse(dataDir, 'local-default', 'login', null)
     assert.equal(read?.body, '{"a":1}')
-    assert.deepEqual(await listSavedResponses(dataDir, 'local-default'), [
+    assert.deepEqual(await listSavedResponses(dataDir, 'local-default', null), [
       { requestId: 'login', savedAt: read?.savedAt, status: 200, statusText: 'OK', truncated: false },
     ])
   })
 
   it('does not save a response that is not 200, and marks an oversized body as truncated', async () => {
-    assert.equal(await saveResponse(dataDir, { workspaceId: 'w', requestId: 'r', status: 500, statusText: 'Error', headers: {}, body: 'x' }), false)
-    await saveResponse(dataDir, { workspaceId: 'w', requestId: 'r', status: 200, statusText: 'OK', headers: {}, body: 'a'.repeat(maxSavedBodyBytes + 1) })
+    assert.equal(await saveResponse(dataDir, { workspaceId: 'w', requestId: 'r', environmentId: null, url: 'https://x.example.com/', status: 500, statusText: 'Error', headers: {}, body: 'x' }), false)
+    await saveResponse(dataDir, { workspaceId: 'w', requestId: 'r', environmentId: null, url: 'https://x.example.com/', status: 200, statusText: 'OK', headers: {}, body: 'a'.repeat(maxSavedBodyBytes + 1) })
 
-    const read = await readSavedResponse(dataDir, 'w', 'r')
+    const read = await readSavedResponse(dataDir, 'w', 'r', null)
     assert.equal(read?.truncated, true)
     assert.equal(Buffer.byteLength(read?.body ?? ''), maxSavedBodyBytes)
   })
 
   it('refuses an unsafe id, and skips a broken file when listing', async () => {
-    await assert.rejects(readSavedResponse(dataDir, '../x', 'r'), /cannot be used/)
-    await saveResponse(dataDir, { workspaceId: 'w', requestId: 'good', status: 200, statusText: 'OK', headers: {}, body: '{}' })
+    await assert.rejects(readSavedResponse(dataDir, '../x', 'r', null), /cannot be used/)
+    await saveResponse(dataDir, { workspaceId: 'w', requestId: 'good', environmentId: null, url: 'https://x.example.com/', status: 200, statusText: 'OK', headers: {}, body: '{}' })
     mkdirSync(join(dataDir, 'responses', 'w'), { recursive: true })
-    writeFileSync(responseFilePath(dataDir, 'w', 'bad'), '{"status":"no"}')
+    writeFileSync(responseFilePath(dataDir, 'w', 'bad', null), '{"status":"no"}')
 
-    assert.deepEqual((await listSavedResponses(dataDir, 'w')).map((item) => item.requestId), ['good'])
-    assert.deepEqual(readdirSync(join(dataDir, 'responses', 'w')).sort(), ['bad.json', 'good.json'])
+    assert.deepEqual((await listSavedResponses(dataDir, 'w', null)).map((item) => item.requestId), ['good'])
+    assert.deepEqual(readdirSync(join(dataDir, 'responses', 'w')).sort(), ['bad.no-env.json', 'good.no-env.json'])
   })
 })
 
@@ -137,8 +146,10 @@ describe('sendRequest with a saved response reference', () => {
     await saveResponse(dataDir, {
       workspaceId: 'ws1',
       requestId: 'login',
+      environmentId: null,
       status: 200,
       statusText: 'OK',
+      url: 'https://api.example.com/login',
       headers: {},
       body: JSON.stringify({ data: { accessToken: 'live-token', id: 7 } }),
     })
@@ -167,13 +178,24 @@ describe('sendRequest with a saved response reference', () => {
 
     const echoed = JSON.parse(result.body) as { path: string; received: string }
     assert.equal(echoed.path, '/users/7')
-    assert.equal(echoed.received, 'Bearer live-token')
+    // The echo returns the token the references read, so the send hides it.
+    assert.equal(echoed.received, 'Bearer <redacted>')
   })
 
   it('redacts a token in the response body that the send returns', async () => {
     const result = (await sendRequest(request({ url: `${echoUrl}/session` }), workspace, null)) as { body: string }
     assert.equal(result.body.includes('live-token'), false)
     assert.equal(JSON.parse(result.body).accessToken, '<redacted>')
+  })
+
+  it('hides a value a reference read in the URL of a dry run and in a server echo', async () => {
+    const dry = (await sendRequest(request({ url: `${echoUrl}/t/{{response.login.body.$.data.accessToken}}` }), workspace, null, { dryRun: true })) as {
+      url: string
+    }
+    assert.equal(dry.url.includes('live-token'), false)
+
+    const sent = (await sendRequest(request({ url: `${echoUrl}/t/{{response.login.body.$.data.accessToken}}` }), workspace, null)) as { body: string }
+    assert.equal(sent.body.includes('live-token'), false)
   })
 
   it('stops before sending when the referred request has not been saved', async () => {
@@ -186,9 +208,52 @@ describe('sendRequest with a saved response reference', () => {
   it('saves the response of a successful send, so other requests can refer to it', async () => {
     await sendRequest(request({ id: 'echo-me', url: `${echoUrl}/saved` }), workspace, null)
 
-    const read = await readSavedResponse(dataDir, 'ws1', 'echo-me')
+    const read = await readSavedResponse(dataDir, 'ws1', 'echo-me', null)
     assert.equal(read?.status, 200)
     assert.match(read?.body ?? '', /\/saved/)
   })
+
+  it('sends the referred request first when its trigger is noHistory, and waits for it', async () => {
+    const login = request({ id: 'login-now', name: 'Login now', url: `${echoUrl}/session` })
+    const shared = { ...workspace, tree: [login] }
+
+    await sendRequest(request({ id: 'me-now', url: `${echoUrl}/me/{{response.login-now.body.$.accessToken|trigger=noHistory}}` }), shared, null)
+
+    assert.equal((await readSavedResponse(dataDir, 'ws1', 'login-now', null))?.status, 200)
+    assert.match((await readSavedResponse(dataDir, 'ws1', 'me-now', null))?.url ?? '', /\/me\/live-token/)
+  })
+
+  it('a dry run never sends the referred request, and reports the missing response instead', async () => {
+    const login = request({ id: 'login-dry', name: 'Login dry', url: `${echoUrl}/session` })
+    const shared = { ...workspace, tree: [login] }
+
+    await assert.rejects(
+      sendRequest(request({ id: 'me-dry', url: `${echoUrl}/{{response.login-dry.body.$.accessToken|trigger=noHistory}}` }), shared, null, { dryRun: true }),
+      /has no saved response yet/,
+    )
+    assert.equal(await readSavedResponse(dataDir, 'ws1', 'login-dry', null), undefined)
+  })
 })
 
+
+describe('saved responses per environment', () => {
+  it('keeps every 2xx response, one per environment, and prunes what the workspace no longer has', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'saved-env-'))
+    try {
+      const base = { workspaceId: 'w', requestId: 'login', statusText: 'OK', url: 'https://x.example.com/', headers: {}, body: '{"a":1}' }
+      assert.equal(await saveResponse(dir, { ...base, environmentId: 'env-dev', status: 201 }), true)
+      assert.equal(await saveResponse(dir, { ...base, environmentId: 'env-prod', status: 200, body: '{"a":2}' }), true)
+      assert.equal(await saveResponse(dir, { ...base, environmentId: 'env-dev', status: 500 }), false)
+      assert.equal((await readSavedResponse(dir, 'w', 'login', 'env-dev'))?.status, 201)
+      assert.equal((await readSavedResponse(dir, 'w', 'login', 'env-prod'))?.body, '{"a":2}')
+      assert.deepEqual((await listSavedResponses(dir, 'w', 'env-prod')).map((item) => item.requestId), ['login'])
+
+      writeFileSync(join(dir, 'responses', 'w', 'old.json'), '{}')
+      await pruneSavedResponses(dir, 'w', new Set(['login']), new Set(['env-dev']))
+      assert.deepEqual(readdirSync(join(dir, 'responses', 'w')).sort(), ['login.env-dev.json'])
+      assert.deepEqual([...liveSavedResponseIds({ tree: [{ kind: 'folder', children: [{ kind: 'request', id: 'login' }] }] }).requestIds], ['login'])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})

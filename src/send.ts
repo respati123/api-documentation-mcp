@@ -3,12 +3,28 @@ import { basename } from 'node:path'
 import type { SyncRequest, StoredWorkspace, WorkspaceVariable } from './types.js'
 import { isSensitiveName, maskSecret, redactBody, sanitizeUrl } from './redact.js'
 import { dataDirectory } from './store.js'
-import { referencedRequestIds, resolveResponseReference, responsePrefix, type SavedResponseSnapshot } from './response-references.js'
+import {
+  collectResponseReferences,
+  containsReference,
+  isReference,
+  isResponseReference,
+  type ReferenceTrigger,
+  type RequestReferenceInfo,
+  resolveRequestReference,
+  resolveResponseReference,
+  responseNeedsSend,
+  type SavedResponseSnapshot,
+  variableNamesIn,
+} from './response-references.js'
 import { readSavedResponse, saveResponse } from './saved-responses.js'
+import { findNode, findParentId, isFolder } from './tree.js'
 
 const timeoutMs = 30_000
 const maxBodyChars = 1_000_000
 const variablePattern = /\{\{\s*([^{}]+?)\s*\}\}/g
+const referencePattern = /\{\{\s*((?:response|request)\.[^{}]+?)\s*\}\}/g
+// A request may send at most this many referenced requests before it, so a long chain of references cannot run away.
+const maxReferenceDepth = 3
 
 // Non-secret values from globals, then the chosen environment overrides them. Secret values live in the app's encrypted store, so they never resolve here.
 function resolveVariables(workspace: StoredWorkspace, environmentId: string | null): { values: Map<string, string>; blocked: Set<string> } {
@@ -29,26 +45,99 @@ function resolveVariables(workspace: StoredWorkspace, environmentId: string | nu
   return { values, blocked }
 }
 
-// Loads the saved responses that the request's {{response.<id>...}} references use. Only those are read.
-async function loadReferencedResponses(workspaceId: string, request: SyncRequest): Promise<Map<string, SavedResponseSnapshot>> {
+// The texts a send reads references from: the request itself, and the values of the variables it uses that hold references.
+function referenceTexts(request: SyncRequest, values: Map<string, string>): string[] {
+  const text = JSON.stringify(request)
+  const usedValues = variableNamesIn(text).flatMap((name) => {
+    const value = values.get(name)
+    return value !== undefined && containsReference(value) ? [value] : []
+  })
+  return [text, ...usedValues]
+}
+
+// Loads the saved responses of the active environment that the texts' references use. Only those are read.
+async function loadReferencedResponses(
+  workspaceId: string,
+  environmentId: string | null,
+  texts: string[],
+): Promise<Map<string, SavedResponseSnapshot>> {
   const savedResponses = new Map<string, SavedResponseSnapshot>()
-  for (const requestId of referencedRequestIds(JSON.stringify(request))) {
-    const saved = await readSavedResponse(dataDirectory(), workspaceId, requestId)
+  for (const { requestId } of collectResponseReferences(texts)) {
+    if (savedResponses.has(requestId)) continue
+    const saved = await readSavedResponse(dataDirectory(), workspaceId, requestId, environmentId)
     if (saved) savedResponses.set(requestId, saved)
   }
   return savedResponses
 }
 
-// A reference to a saved response is filled from that response. A reference that cannot be resolved stops the send with its error.
-function fill(text: string, values: Map<string, string>, missing: Set<string>, savedResponses: Map<string, SavedResponseSnapshot>): string {
+// Sends the requests that references ask to send first (trigger noHistory or expired). A failure stops the send that needs them.
+async function sendReferencedRequests(
+  texts: string[],
+  workspace: StoredWorkspace,
+  environmentId: string | null,
+  chain: string[],
+): Promise<void> {
+  const saved = await loadReferencedResponses(workspace.id, environmentId, texts)
+  const now = new Date()
+  const needed = new Set(
+    collectResponseReferences(texts)
+      .filter((reference) => responseNeedsSend(saved.get(reference.requestId), reference.trigger, now))
+      .map((reference) => reference.requestId),
+  )
+  for (const requestId of needed) {
+    const source = findNode(workspace.tree, requestId)
+    if (!source || isFolder(source)) throw new Error(`The request "${requestId}" is no longer in the collection.`)
+    if (chain.includes(requestId)) throw new Error(`"${source.name}" refers back to a request that is already being sent.`)
+    if (chain.length >= maxReferenceDepth) throw new Error(`References go more than ${maxReferenceDepth} requests deep.`)
+    await sendRequest(source, workspace, environmentId, { ancestors: chain })
+  }
+}
+
+// The folder name of a request, '' at the top level. Request references read it.
+function folderName(workspace: StoredWorkspace, requestId: string): string {
+  const parentId = findParentId(workspace.tree, requestId)
+  if (!parentId) return ''
+  return findNode(workspace.tree, parentId)?.name ?? ''
+}
+
+function resolveAnyReference(name: string, savedResponses: Map<string, SavedResponseSnapshot>, info: RequestReferenceInfo): string {
+  return isResponseReference(name) ? resolveResponseReference(name, savedResponses) : resolveRequestReference(name, info)
+}
+
+// shortcut: values under 6 characters are not hidden, since hiding "7" would hide every 7 in the output. Upgrade by hiding by reference, not by value, once the output keeps its structure.
+const minHiddenLength = 6
+
+// A value read from a reference is remembered, so the output can hide it even when the server echoes it back.
+function remember(value: string, derived: Set<string>): string {
+  if (value.length >= minHiddenLength) derived.add(value)
+  return value
+}
+
+// Replaces every remembered value in a text, longest first, so a value inside a longer one is still hidden.
+export function hideDerived(text: string, derived: Set<string>): string {
+  let result = text
+  for (const value of [...derived].sort((a, b) => b.length - a.length)) result = result.split(value).join('<redacted>')
+  return result
+}
+
+// A reference is filled from its response or request. A variable whose value is a reference is resolved one level. A reference that cannot be resolved stops the send with its error.
+function fill(
+  text: string,
+  values: Map<string, string>,
+  missing: Set<string>,
+  savedResponses: Map<string, SavedResponseSnapshot>,
+  info: RequestReferenceInfo,
+  derived: Set<string>,
+): string {
   return text.replace(variablePattern, (match, name: string) => {
-    if (name.startsWith(responsePrefix)) return resolveResponseReference(name, savedResponses)
+    if (isReference(name)) return remember(resolveAnyReference(name, savedResponses, info), derived)
     const value = values.get(name)
     if (value === undefined) {
       missing.add(name)
       return match
     }
-    return value
+    if (!containsReference(value)) return value
+    return value.replace(referencePattern, (_inner, reference: string) => remember(resolveAnyReference(reference.trim(), savedResponses, info), derived))
   })
 }
 
@@ -63,17 +152,31 @@ const defaultMime: Record<string, string> = {
 }
 
 export type SendOptions = {
-  // Return the URL the request would call, without sending it.
+  // Return the URL the request would call, without sending it. A dry run never sends the requests that references ask to send first.
   dryRun?: boolean
   // Send only when the URL this request goes to is exactly this one, as shown by a dry run.
   confirmUrl?: string
+  // The requests already being sent before this one, when it is sent for a reference.
+  ancestors?: string[]
 }
 
 export async function sendRequest(request: SyncRequest, workspace: StoredWorkspace, environmentId: string | null, options: SendOptions = {}) {
-  const { values, blocked } = resolveVariables(workspace, environmentId)
+  const activeEnvironmentId = environmentId ?? workspace.activeEnvironmentId ?? null
+  const { values, blocked } = resolveVariables(workspace, activeEnvironmentId)
   const missing = new Set<string>()
-  const savedResponses = await loadReferencedResponses(workspace.id, request)
-  const f = (text: string) => fill(text, values, missing, savedResponses)
+  const chain = [...(options.ancestors ?? []), request.id]
+  const texts = referenceTexts(request, values)
+  if (!options.dryRun) await sendReferencedRequests(texts, workspace, activeEnvironmentId, chain)
+  const savedResponses = await loadReferencedResponses(workspace.id, activeEnvironmentId, texts)
+  const info: RequestReferenceInfo = {
+    name: request.name,
+    folder: folderName(workspace, request.id),
+    url: request.url,
+    query: request.params ?? [],
+    headers: request.headers ?? [],
+  }
+  const derived = new Set<string>()
+  const f = (text: string) => fill(text, values, missing, savedResponses, info, derived)
   const headers = new Headers({ Accept: '*/*', 'User-Agent': 'API-Documentation-CLI/0.4.0' })
   for (const header of request.headers ?? []) {
     if (header.enabled && header.name.trim()) headers.set(f(header.name.trim()), f(header.value))
@@ -141,7 +244,7 @@ export async function sendRequest(request: SyncRequest, workspace: StoredWorkspa
 
   const method = request.method.toUpperCase()
   const target = sanitizeUrl(url.toString())
-  if (options.dryRun) return { dryRun: true as const, method, url: target }
+  if (options.dryRun) return { dryRun: true as const, method, url: hideDerived(target, derived) }
   if (options.confirmUrl !== undefined && options.confirmUrl !== target) {
     throw new Error(`The target changed. This request now goes to ${target}. Confirm that URL with a dry run before sending.`)
   }
@@ -155,15 +258,25 @@ export async function sendRequest(request: SyncRequest, workspace: StoredWorkspa
   const text = await response.text()
   const responseHeaders = Object.fromEntries(response.headers.entries())
   // A 200 response is kept for later references. Saving is best effort: it never fails the send.
-  await saveResponse(dataDirectory(), { workspaceId: workspace.id, requestId: request.id, status: response.status, statusText: response.statusText, headers: responseHeaders, body: text }).catch(() => false)
-  // What goes back to the client is redacted: a token in a header or a JSON body is hidden.
+  await saveResponse(dataDirectory(), {
+    workspaceId: workspace.id,
+    requestId: request.id,
+    environmentId: activeEnvironmentId,
+    status: response.status,
+    statusText: response.statusText,
+    url: url.toString(),
+    headers: responseHeaders,
+    body: text,
+  }).catch(() => false)
+  // What goes back to the client is redacted: a token in a header or a JSON body is hidden, and so is any value a reference read.
+  const shown = (value: string) => hideDerived(value, derived)
   return {
     status: response.status,
     statusText: response.statusText,
-    url: sanitizeUrl(response.url || url.toString()),
+    url: shown(sanitizeUrl(response.url || url.toString())),
     durationMs: Date.now() - started,
-    headers: Object.fromEntries(Object.entries(responseHeaders).map(([name, value]) => [name, isSensitiveName(name) ? maskSecret(value) : value])),
-    body: redactBody(text.length > maxBodyChars ? text.slice(0, maxBodyChars) : text),
+    headers: Object.fromEntries(Object.entries(responseHeaders).map(([name, value]) => [name, shown(isSensitiveName(name) ? maskSecret(value) : value)])),
+    body: shown(redactBody(text.length > maxBodyChars ? text.slice(0, maxBodyChars) : text)),
     bodyTruncated: text.length > maxBodyChars,
   }
 }

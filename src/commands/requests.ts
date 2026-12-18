@@ -6,6 +6,8 @@ import { defineCommand } from '../registry.js'
 import { safeRequest } from '../redact.js'
 import { readWorkspace, updateWorkspace } from '../store.js'
 import { sendRequest } from '../send.js'
+import { buildCurlCommand } from '../sync/desktop/features/request/lib/curl.js'
+import type { RequestNode } from '../sync/desktop/shared/models/api-node.model.js'
 import { z as zod } from 'zod'
 
 const workspaceId = z.string().min(1).describe('Workspace id from workspace.list')
@@ -118,6 +120,20 @@ export const requestCommands = [
     run: ({ workspaceId: id, requestId: request }) => {
       updateWorkspace(id, (workspace) => ({ ...workspace, tree: applyOperation(workspace.tree, { action: 'delete_node', nodeId: request }).tree }))
       return { deleted: true, requestId: request }
+    },
+  }),
+  defineCommand({
+    id: 'request.client_code',
+    group: 'request',
+    title: 'Generate client code',
+    description:
+      'Generate a cURL command for a request, as the desktop app does. {{variables}} and references stay as written and literal secrets are hidden, so the command is a template to fill in. Nothing is sent.',
+    params: z.object({ workspaceId, requestId }),
+    readOnly: true,
+    run: ({ workspaceId: id, requestId: request }) => {
+      const { workspace } = readWorkspace(id)
+      const found = findRequest(workspace.tree, request)
+      return { requestId: request, language: 'curl', code: buildCurlCommand(safeRequest(found) as unknown as RequestNode) }
     },
   }),
   defineCommand({

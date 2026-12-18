@@ -68,7 +68,8 @@ export const requestSchema = z.object(requestFields)
 export const requestPatchSchema = z.object(requestFields).partial()
 
 export const operationSchema = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('create_folder'), parentId: z.string().nullable().default(null), name: z.string().trim().min(1).max(160) }),
+  // id lets a later operation in the same batch use the folder as parentId, before the batch is applied.
+  z.object({ action: z.literal('create_folder'), id: z.uuid().optional(), parentId: z.string().nullable().default(null), name: z.string().trim().min(1).max(160) }),
   z.object({ action: z.literal('create_request'), parentId: z.string().nullable().default(null), request: requestSchema }),
   z.object({ action: z.literal('update_request'), requestId: z.string().min(1), patch: requestPatchSchema }),
   z.object({ action: z.literal('rename_folder'), folderId: z.string().min(1), name: z.string().trim().min(1).max(160) }),
@@ -83,5 +84,8 @@ export const variableNameSchema = z
   .trim()
   .min(1)
   .max(160)
-  .refine((name) => !name.startsWith('response.'), 'Variable names cannot start with "response.". That prefix is reserved for saved responses.')
+  .refine(
+    (name) => !name.startsWith('response.') && !name.startsWith('request.'),
+    'Variable names cannot start with "response." or "request.". Those prefixes are reserved for references.',
+  )
 export const variableValueSchema = z.string().max(65536)

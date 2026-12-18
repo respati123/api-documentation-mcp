@@ -5,10 +5,37 @@ import { defineCommand } from '../registry.js'
 import { previewLifetimeMs, previewStore } from '../previews.js'
 import { hashRaw, readWorkspace, updateWorkspace } from '../store.js'
 import { operationSchema } from '../schemas.js'
-import type { PlannedChange } from '../types.js'
+import type { ChangeOperation, PlannedChange } from '../types.js'
 
 // changes.apply refuses a preview if the workspace changed since it was made.
 const previews = previewStore<PlannedChange>('change-previews')
+
+// Validates a batch against the workspace and saves it as a preview that changes.apply can apply. Nothing is changed here.
+export function planPreview(id: string, operations: ChangeOperation[]) {
+  const { raw, workspace } = readWorkspace(id)
+  if (workspace.role === 'viewer') throw new Error('This workspace is read-only for the current account.')
+  const result = applyOperations(structuredClone(workspace.tree), operations)
+  const previewId = randomUUID()
+  const plan: PlannedChange = {
+    id: previewId,
+    workspaceId: id,
+    sourceHash: hashRaw(raw),
+    operations,
+    nextTree: result.tree,
+    summary: result.summary,
+    includesDelete: operations.some((operation) => operation.action === 'delete_node'),
+    expiresAt: Date.now() + previewLifetimeMs,
+  }
+  previews.save(plan)
+  return {
+    previewId,
+    workspaceId: id,
+    workspaceName: workspace.name,
+    changes: result.summary,
+    deletesItems: plan.includesDelete,
+    expiresInSeconds: previewLifetimeMs / 1000,
+  }
+}
 
 export const changeCommands = [
   defineCommand({
@@ -19,31 +46,7 @@ export const changeCommands = [
       'Validate a batch of collection operations and return sanitized before/after data without changing anything. Show the preview to the user, then call changes.apply only after they approve it.',
     params: z.object({ workspaceId: z.string().min(1), operations: z.array(operationSchema).min(1).max(100) }),
     readOnly: true,
-    run: ({ workspaceId: id, operations }) => {
-      const { raw, workspace } = readWorkspace(id)
-      if (workspace.role === 'viewer') throw new Error('This workspace is read-only for the current account.')
-      const result = applyOperations(structuredClone(workspace.tree), operations)
-      const previewId = randomUUID()
-      const plan: PlannedChange = {
-        id: previewId,
-        workspaceId: id,
-        sourceHash: hashRaw(raw),
-        operations,
-        nextTree: result.tree,
-        summary: result.summary,
-        includesDelete: operations.some((operation) => operation.action === 'delete_node'),
-        expiresAt: Date.now() + previewLifetimeMs,
-      }
-      previews.save(plan)
-      return {
-        previewId,
-        workspaceId: id,
-        workspaceName: workspace.name,
-        changes: result.summary,
-        deletesItems: plan.includesDelete,
-        expiresInSeconds: previewLifetimeMs / 1000,
-      }
-    },
+    run: ({ workspaceId: id, operations }) => planPreview(id, operations),
   }),
   defineCommand({
     id: 'changes.apply',

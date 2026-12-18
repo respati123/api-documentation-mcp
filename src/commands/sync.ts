@@ -161,7 +161,7 @@ export const syncCommands = [
     id: 'sync.pull',
     group: 'sync',
     title: 'Pull cloud changes',
-    description: 'Bring the cloud changes into a workspace. With conflicts nothing changes and they are listed: propose a choice for each, then use sync.resolve_preview.',
+    description: 'Bring the cloud changes into a workspace. Uncommitted changes stay on top. An item changed on both sides keeps the newer change.',
     params: z.object({ workspaceId }),
     readOnly: false,
     run: async ({ workspaceId: id }) => {
@@ -171,6 +171,7 @@ export const syncCommands = [
       const outcome = await pullWorkspaceChanges(pullDeps(raw, { ...workspace, role: remote.role }, remote, cloud.token, false))
       if (outcome.kind === 'conflicts') return { state: 'conflicts', message: outcome.message, conflicts: describeConflicts(outcome.pending) }
       if (outcome.kind === 'failed' || outcome.kind === 'blocked') throw new Error(outcome.message)
+      if (outcome.kind === 'branches') throw new Error('This workspace syncs its collections by branch. Use the desktop app for it.')
       if (outcome.kind === 'upToDate') return { state: 'upToDate', message: outcome.message }
       return {
         state: 'applied',

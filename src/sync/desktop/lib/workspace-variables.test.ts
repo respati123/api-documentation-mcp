@@ -1,11 +1,15 @@
 import { describe, expect, test } from 'vitest'
+import type { SavedResponses } from './response-references.js'
 import {
   isReservedVariableName,
   normalizeWorkspaceVariables,
   preserveLocalSecretValues,
+  resolveRequestVariables,
+  resolveVariableValue,
   shareableWorkspaceVariables,
   type WorkspaceVariables,
 } from './workspace-variables.js'
+import type { RequestNode } from '../shared/models/api-node.model.js'
 
 const local: WorkspaceVariables = {
   globals: [
@@ -58,5 +62,71 @@ describe('isReservedVariableName', () => {
     expect(isReservedVariableName('response.login')).toBe(true)
     expect(isReservedVariableName('responses')).toBe(false)
     expect(isReservedVariableName('baseUrl')).toBe(false)
+  })
+})
+
+describe('references in variables', () => {
+  const savedLogin = {
+    savedAt: '2026-11-10T10:00:00.000Z',
+    status: 200,
+    statusText: 'OK',
+    url: 'https://x.example.com/login',
+    headers: {},
+    body: '{"data":{"id":7}}',
+    truncated: false,
+  }
+  const saved: SavedResponses = new Map([['login', savedLogin]])
+  const requestWith = (url: string): RequestNode =>
+    ({ id: 'r', kind: 'request', name: 'Get user', method: 'GET', url, body: '', headers: [] }) as RequestNode
+
+  test('reserves the request. prefix as well as response.', () => {
+    expect(isReservedVariableName('request.name')).toBe(true)
+    expect(isReservedVariableName('response.login')).toBe(true)
+    expect(isReservedVariableName('token')).toBe(false)
+  })
+
+  test('fills a reference held by a variable value, but not a plain variable nested in a value', () => {
+    const values = { token: '{{response.login.body.$.data.id}}', inner: 'x', outer: '{{inner}}' }
+
+    const resolved = resolveRequestVariables(requestWith('https://x/{{token}}/{{outer}}'), values, saved)
+
+    expect(resolved.url).toBe('https://x/7/{{inner}}')
+  })
+
+  test('fills request.name and request.folder from the request being sent', () => {
+    const resolved = resolveRequestVariables(requestWith('https://x/{{request.folder}}/{{request.name}}'), {}, saved, 'Users')
+
+    expect(resolved.url).toBe('https://x/Users/Get user')
+  })
+})
+
+describe('unresolved references', () => {
+  const savedLogin = {
+    savedAt: '2026-11-10T10:00:00.000Z',
+    status: 200,
+    statusText: 'OK',
+    url: 'https://x.example.com/login',
+    headers: {},
+    body: '{"data":{"id":7}}',
+    truncated: false,
+  }
+  const saved: SavedResponses = new Map([['login', savedLogin]])
+  const requestWith = (url: string): RequestNode =>
+    ({ id: 'r', kind: 'request', name: 'Get user', method: 'GET', url, body: '', headers: [] }) as RequestNode
+
+  test('keeps a reference with no saved response as written when asked to, and still refuses it otherwise', () => {
+    const request = requestWith('https://x/{{response.never.raw}}/{{response.login.body.$.data.id}}')
+
+    expect(resolveRequestVariables(request, {}, saved, '', { keepUnresolvedReferences: true }).url).toBe(
+      'https://x/{{response.never.raw}}/7',
+    )
+    expect(() => resolveRequestVariables(request, {}, saved)).toThrow('has no saved response yet')
+  })
+
+  test('gives a variable value with an unresolved reference as undefined, for a script', () => {
+    expect(resolveVariableValue('{{response.login.body.$.data.id}}', saved)).toBe('7')
+    expect(resolveVariableValue('{{response.never.raw}}', saved)).toBeUndefined()
+    expect(resolveVariableValue('{{request.name}}', saved)).toBeUndefined()
+    expect(resolveVariableValue('plain', saved)).toBe('plain')
   })
 })

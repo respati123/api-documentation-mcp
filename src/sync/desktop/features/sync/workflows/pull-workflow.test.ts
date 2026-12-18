@@ -48,23 +48,12 @@ describe('pullWorkspaceChanges', () => {
     expect(outcome).toEqual({ kind: 'upToDate', message: 'upToDate' })
   })
 
-  it('blocks the pull while local changes are not yet committed', async () => {
-    const local: LocalCommit = {
-      id: 'head-1',
-      parentIds: [],
-      message: 'x',
-      tree: [],
-      variables: empty,
-      createdAt: '2026-01-01',
-      pushed: true,
-    }
-    const outcome = await pullWorkspaceChanges(
-      deps({
-        listCommits: vi.fn(async () => [local]),
-        tree: [{ id: 'unsaved' } as unknown as ApiNode],
-      }),
-    )
-    expect(outcome).toEqual({ kind: 'blocked', message: 'blocked' })
+  it('pulls over uncommitted local changes and keeps them as changes on the cloud head', async () => {
+    const local = requestNode('Unsaved')
+    const saveWorkspace = vi.fn(async () => true)
+    const outcome = await pullWorkspaceChanges(deps({ tree: [local], saveWorkspace }))
+    expect(outcome.kind).toBe('applied')
+    expect(saveWorkspace).toHaveBeenCalledWith(expect.objectContaining({ tree: [local], baseTree: [], baseCommitId: 'head-2' }))
   })
 
   it('does not block a pull when only a local file path differs from the commit', async () => {
@@ -96,8 +85,7 @@ describe('pullWorkspaceChanges', () => {
 
   it('does not report an applied pull when the save is refused, because nothing was saved', async () => {
     const outcome = await pullWorkspaceChanges(deps({ saveWorkspace: vi.fn(async () => false) }))
-    expect(outcome.kind).toBe('failed')
-    expect(outcome.message).toBe('saveRefused')
+    expect(outcome).toMatchObject({ kind: 'failed', message: 'saveRefused' })
   })
 
   it('fast-forwards when nothing local is unpublished', async () => {
@@ -108,19 +96,33 @@ describe('pullWorkspaceChanges', () => {
     expect(outcome.applied.mergeCommit).toBeNull()
   })
 
-  it('creates a merge commit when the local head has moved past the base and nothing conflicts', async () => {
+  it('replaces local commits with the cloud head and keeps the local tree as changes', async () => {
+    const local = requestNode('Local')
+    const saveCommit = vi.fn(async () => undefined)
     const outcome = await pullWorkspaceChanges(
       deps({
         workspace: { ...base, localHeadId: 'local-9' },
+        tree: [local],
         listCommits: vi.fn(async () => [
           { id: 'local-9', parentIds: [], message: 'm', tree: [], variables: empty, createdAt: '2026-01-01', pushed: false },
         ]),
+        saveCommit,
       }),
     )
     expect(outcome.kind).toBe('applied')
     if (outcome.kind !== 'applied') return
-    expect(outcome.applied.mergeCommit?.parentIds).toEqual(['local-9', 'head-2'])
-    expect(outcome.applied.workspace.localHeadId).toBe(outcome.applied.mergeCommit?.id)
+    expect(outcome.applied.mergeCommit).toBeNull()
+    expect(outcome.applied.workspace).toMatchObject({ baseCommitId: 'head-2', localHeadId: 'head-2', tree: [local] })
+    expect(saveCommit).not.toHaveBeenCalled()
+  })
+
+  it('hands a workspace that syncs by branch to the branch pull, and changes nothing', async () => {
+    const saveWorkspace = vi.fn(async () => true)
+    const outcome = await pullWorkspaceChanges(
+      deps({ pullCloud: vi.fn(async () => ({ headCommitId: 'head-2', tree: [], variables: empty, usesBranches: true })), saveWorkspace }),
+    )
+    expect(outcome).toEqual({ kind: 'branches' })
+    expect(saveWorkspace).not.toHaveBeenCalled()
   })
 
   it('reports a failure from the cloud as its message', async () => {
@@ -144,7 +146,7 @@ const conflictPending: PendingMergeState = {
   localTree: [requestNode('local')],
   baseTree: [requestNode('base')],
   localHeadId: 'local-1',
-  conflicts: [{ id: 'r', local: requestNode('local'), remote: requestNode('remote') }],
+  conflicts: [{ id: 'r', local: requestNode('local'), remote: requestNode('remote'), winner: 'remote' }],
   remoteVariables: empty,
   localVariables: empty,
   baseVariables: empty,
@@ -165,11 +167,12 @@ function resolveDeps(overrides: Partial<ResolveDeps> = {}): ResolveDeps {
 }
 
 describe('resolvePendingMerge', () => {
-  it('does nothing until every conflict has a choice', async () => {
+  it('applies the newer side of a conflict when no choice was made', async () => {
     const d = resolveDeps()
-    expect(await resolvePendingMerge(d)).toEqual({ kind: 'incomplete' })
-    expect(d.saveCommit).not.toHaveBeenCalled()
-    expect(d.saveWorkspace).not.toHaveBeenCalled()
+    const outcome = await resolvePendingMerge(d)
+    expect(outcome.kind).toBe('resolved')
+    if (outcome.kind !== 'resolved') return
+    expect(outcome.applied.tree).toEqual([requestNode('remote')])
   })
 
   it('applies the chosen side and records a merge commit with both heads as parents', async () => {

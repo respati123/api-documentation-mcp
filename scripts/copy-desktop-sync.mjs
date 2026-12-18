@@ -7,6 +7,8 @@ import { dirname, join, posix, resolve } from 'node:path'
 const files = [
   'features/collection/lib/tree-normalize.ts',
   'features/collection/lib/tree-normalize.test.ts',
+  'features/request/lib/body-content-type.ts',
+  'features/request/lib/curl.ts',
   'features/request/lib/url-params.ts',
   'features/sync/lib/push-commits.ts',
   'features/sync/lib/push-commits.test.ts',
@@ -16,7 +18,9 @@ const files = [
   'features/sync/workflows/push-workflow.ts',
   'features/sync/workflows/push-workflow.test.ts',
   'lib/merge.ts',
+  'lib/openapi.ts',
   'lib/response-references.ts',
+  'lib/tree-order.ts',
   'lib/workspace-changes.ts',
   'lib/workspace-changes.test.ts',
   'lib/workspace-variables.ts',

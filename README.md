@@ -51,6 +51,17 @@ restriflow cloud call workspaces_list '{}'   # run one tool, print its JSON resu
 restriflow cloud logout                      # sign out here and in the desktop app
 ```
 
+### Stitchkit design
+
+```
+restriflow stitchkit tools                                   # the stitchkit_ tools this sign-in can run
+restriflow stitchkit guide [overview|web|mobile|design-system]
+restriflow stitchkit call get_design_context '{"projectId":"..."}'
+restriflow stitchkit apply --project <id> --file bundle.json --dry-run
+```
+
+These run the same tools as the portal's MCP endpoint, so the roles still apply: the workspace owner and UI/UX change designs, everyone else can read and comment. `apply` takes a JSON array of operations, or an object with `ops`, `expect` and `resolveComments`, from `--file` or stdin. `--dry-run` checks the bundle without writing. Add `--workspace <id>` when you belong to more than one workspace.
+
 The portal address is built in (`src/cloud/config.ts`). Set `RESTRIFLOW_SERVER` to test against another portal. The sign-in is kept in the OS keychain (macOS Keychain, Windows Credential Manager, or Secret Service on Linux) and is shared with the desktop app: signing in or out in one does the same in the other. A machine without a keychain, such as a headless server, cannot sign in. A token left by an older version in `~/.config/restriflow/cloud.json` moves to the keychain on first use.
 
 Without a sign-in, cloud commands stop with "Not signed in". `logout` ends the session on the server too.
@@ -63,7 +74,7 @@ restriflow skill install --agent claude,codex   # for scripts: claude, codex, ge
 restriflow skill install --agent claude --scope project
 ```
 
-Writes the `restriflow-desktop` and `restriflow-cloud` skills for each chosen agent, replacing older copies. `--scope global` (the default in scripts) uses the user folders (`~/.claude/skills`, `~/.codex/skills`, `~/.gemini/skills`, `~/.agents/skills`). `--scope project` uses the same folder names inside the current directory. Run it again after `restriflow update`.
+Writes the `restriflow-desktop`, `restriflow-cloud` and `restriflow-stitchkit` skills for each chosen agent, replacing older copies. `--scope global` (the default in scripts) uses the user folders (`~/.claude/skills`, `~/.codex/skills`, `~/.gemini/skills`, `~/.agents/skills`). `--scope project` uses the same folder names inside the current directory. Run it again after `restriflow update`.
 
 ## Data location
 
@@ -79,12 +90,19 @@ Set `API_DOCS_USER_DATA_DIR` if the app uses a custom data folder.
 |---|---|
 | workspace | `workspace.list`, `workspace.create`, `workspace.rename`, `workspace.delete`, `tree.get` |
 | collection | `folder.create`, `folder.rename`, `folder.delete`, `node.move` |
-| request | `request.search`, `request.get`, `request.create`, `request.update`, `request.duplicate`, `request.deprecate`, `request.delete`, `request.send` |
+| request | `request.search`, `request.get`, `request.create`, `request.update`, `request.duplicate`, `request.deprecate`, `request.delete`, `request.send`, `request.client_code` |
+| response | `response.list`, `response.get`, `response.delete` |
+| openapi | `openapi.export`, `openapi.import_preview` |
 | environment | `environment.list`, `environment.create`, `environment.rename`, `environment.duplicate`, `environment.delete`, `environment.activate`, `variable.set`, `variable.delete` |
 | changes | `changes.preview`, `changes.apply` |
+| sync | `sync.status`, `sync.history`, `sync.diff`, `sync.commit`, `sync.pull`, `sync.push_preview`, `sync.push`, `sync.resolve_preview`, `sync.resolve` |
 | meta | `commands.list` |
 
 Destructive commands (`*.delete`) require `"confirm": true`. Only set it after the user confirms.
+
+`response.list` and `response.get` show the saved responses a reference can read, with tokens hidden. `sync.history` and `sync.diff` list commits and describe what changed, in words and never values. `openapi.export` returns an OpenAPI 3 document as text, and `openapi.import_preview` turns one into a preview that `changes.apply` applies. `request.client_code` returns a cURL command with variables left as written.
+
+Not in the CLI: switching the branch a workspace follows, the send history (the app keeps it for the session only), and running scripts (they are stored, not run).
 
 Collection edits go through `changes.preview` and then `changes.apply`. Apply refuses a preview when the workspace changed after it, so nothing newer is overwritten.
 
