@@ -146,6 +146,17 @@ export async function listSavedResponses(
     .sort((left, right) => left.requestId.localeCompare(right.requestId))
 }
 
+// Deletes the saved response of one request in one environment. Returns false when there was none.
+export async function deleteSavedResponse(dataDir: string, workspaceId: string, requestId: string, environmentId: string | null): Promise<boolean> {
+  try {
+    await rm(responseFilePath(dataDir, workspaceId, requestId, environmentId))
+    return true
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') return false
+    throw error
+  }
+}
+
 // Deletes saved files of requests or environments the workspace no longer has, and files in the old one-file-per-request format.
 export async function pruneSavedResponses(
   dataDir: string,

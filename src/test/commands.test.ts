@@ -9,6 +9,7 @@ import { allCommands, executeCommand } from '../commands/index.js'
 import { describeParams } from '../registry.js'
 import { mcpCommands, missingTargetConfirmation, missingVariableRevision } from '../mcp-surface.js'
 import { readWorkspace, updateWorkspace } from '../store.js'
+import { saveResponse } from '../saved-responses.js'
 
 // Each run gets its own data folder with the same schema the desktop app creates.
 const dataDir = mkdtempSync(join(tmpdir(), 'api-docs-cli-'))
@@ -588,3 +589,48 @@ describe('request.send file bodies', () => {
   })
 })
 
+
+describe('saved responses, OpenAPI, and client code', () => {
+  let requestId = ''
+  before(async () => {
+    const created = (await run('request.create', {
+      workspaceId,
+      parentId: null,
+      request: { name: 'Token', method: 'POST', url: '{{baseUrl}}/token', headers: [{ name: 'Authorization', value: 'Bearer literal-secret', enabled: true }] },
+    })) as { id: string }
+    requestId = created.id
+  })
+
+  it('lists, reads with tokens hidden, and deletes a saved response only when confirmed', async () => {
+    await saveResponse(dataDir, { workspaceId, requestId, environmentId: null, url: 'https://x.example.com/', status: 200, statusText: 'OK', headers: { 'set-cookie': 'sid=abc' }, body: '{"data":{"token":"abc","name":"ok"}}' })
+    const list = (await run('response.list', { workspaceId, environmentId: null })) as { responses: Array<{ requestId: string; requestName: string | null }> }
+    assert.ok(list.responses.some((item) => item.requestId === requestId && item.requestName === 'Token'))
+    const read = (await run('response.get', { workspaceId, requestId, environmentId: null })) as { headers: Record<string, string>; body: string }
+    assert.equal(read.headers['set-cookie'], '<redacted>')
+    assert.ok(read.body.includes('"name": "ok"') && !read.body.includes('"abc"'))
+    await assert.rejects(async () => run('response.delete', { workspaceId, requestId, environmentId: null }))
+    assert.deepEqual(await run('response.delete', { workspaceId, requestId, environmentId: null, confirm: true }), { deleted: true, requestId, environmentId: null })
+    await assert.rejects(async () => run('response.get', { workspaceId, requestId, environmentId: null }), /no saved response/)
+  })
+
+  it('generates a cURL template without the literal secret', async () => {
+    const result = (await run('request.client_code', { workspaceId, requestId })) as { code: string }
+    assert.match(result.code, /\{\{baseUrl\}\}\/token/)
+    assert.ok(!result.code.includes('literal-secret'))
+  })
+
+  it('exports OpenAPI and imports it back as a preview that changes nothing until applied', async () => {
+    const exported = (await run('openapi.export', { workspaceId, format: 'json' })) as { text: string; requestCount: number }
+    assert.ok(exported.requestCount > 0)
+    assert.ok(!exported.text.includes('literal-secret'))
+    const spec = JSON.stringify({ openapi: '3.0.0', info: { title: 'Pets', version: '1' }, paths: { '/pets': { get: { summary: 'List pets', responses: { '200': { description: 'ok' } } } } } })
+    const before = ((await run('tree.get', { workspaceId })) as { tree: unknown[] }).tree.length
+    const preview = (await run('openapi.import_preview', { workspaceId, spec })) as { previewId: string; source: { requestCount: number }; changes: unknown[] }
+    assert.equal(preview.source.requestCount, 1)
+    assert.ok(preview.changes.length >= 1)
+    assert.equal(((await run('tree.get', { workspaceId })) as { tree: unknown[] }).tree.length, before)
+    await run('changes.apply', { previewId: preview.previewId })
+    assert.ok(((await run('tree.get', { workspaceId })) as { tree: unknown[] }).tree.length > before)
+    await assert.rejects(async () => run('openapi.import_preview', { workspaceId, spec: '{"hello":1}' }))
+  })
+})

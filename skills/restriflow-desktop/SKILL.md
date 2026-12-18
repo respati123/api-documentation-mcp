@@ -89,6 +89,14 @@ restriflow desktop call sync.push '{"previewId":"<id>"}'
 
 `sync.push` and `sync.resolve` run only in a later turn, after the user approved the preview. Describe changes and conflicts in plain words, not JSON.
 
+## History, saved responses, OpenAPI, and client code
+
+- `sync.history` lists the commits on this device. `sync.diff` says in words what the uncommitted changes, or one commit, changed. Use them to write a commit message.
+- `response.list` and `response.get` show the saved responses that `{{response.<requestId>.body.$...}}` reads, per environment, with tokens hidden. `response.delete` needs `"confirm": true`.
+- `openapi.export` returns an OpenAPI 3 document as text. `openapi.import_preview` returns a preview like `changes.preview`: show it, wait for approval, and apply it with `changes.apply` in a later turn.
+- `request.client_code` returns a cURL command with variables left as written.
+- Not available here: switching a workspace's branch, the app's send history, and running scripts.
+
 ## Secrets
 
 - Never print, copy, or invent a token, password, or key. Use variables such as `{{accessToken}}` and `{{apiKey}}`, and tell the user that secret values are entered in the desktop app.

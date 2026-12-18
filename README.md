@@ -90,12 +90,19 @@ Set `API_DOCS_USER_DATA_DIR` if the app uses a custom data folder.
 |---|---|
 | workspace | `workspace.list`, `workspace.create`, `workspace.rename`, `workspace.delete`, `tree.get` |
 | collection | `folder.create`, `folder.rename`, `folder.delete`, `node.move` |
-| request | `request.search`, `request.get`, `request.create`, `request.update`, `request.duplicate`, `request.deprecate`, `request.delete`, `request.send` |
+| request | `request.search`, `request.get`, `request.create`, `request.update`, `request.duplicate`, `request.deprecate`, `request.delete`, `request.send`, `request.client_code` |
+| response | `response.list`, `response.get`, `response.delete` |
+| openapi | `openapi.export`, `openapi.import_preview` |
 | environment | `environment.list`, `environment.create`, `environment.rename`, `environment.duplicate`, `environment.delete`, `environment.activate`, `variable.set`, `variable.delete` |
 | changes | `changes.preview`, `changes.apply` |
+| sync | `sync.status`, `sync.history`, `sync.diff`, `sync.commit`, `sync.pull`, `sync.push_preview`, `sync.push`, `sync.resolve_preview`, `sync.resolve` |
 | meta | `commands.list` |
 
 Destructive commands (`*.delete`) require `"confirm": true`. Only set it after the user confirms.
+
+`response.list` and `response.get` show the saved responses a reference can read, with tokens hidden. `sync.history` and `sync.diff` list commits and describe what changed, in words and never values. `openapi.export` returns an OpenAPI 3 document as text, and `openapi.import_preview` turns one into a preview that `changes.apply` applies. `request.client_code` returns a cURL command with variables left as written.
+
+Not in the CLI: switching the branch a workspace follows, the send history (the app keeps it for the session only), and running scripts (they are stored, not run).
 
 Collection edits go through `changes.preview` and then `changes.apply`. Apply refuses a preview when the workspace changed after it, so nothing newer is overwritten.
 

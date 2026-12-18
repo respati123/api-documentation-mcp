@@ -3,7 +3,10 @@ import { z } from 'zod'
 import { changeCommands } from './changes.js'
 import { collectionCommands } from './collection.js'
 import { environmentCommands } from './environments.js'
+import { historyCommands } from './history.js'
+import { openApiCommands } from './openapi.js'
 import { requestCommands } from './requests.js'
+import { responseCommands } from './responses.js'
 import { syncCommands } from './sync.js'
 import { workspaceCommands } from './workspace.js'
 
@@ -28,9 +31,12 @@ export const allCommands: Command[] = [
   ...workspaceCommands,
   ...collectionCommands,
   ...requestCommands,
+  ...responseCommands,
+  ...openApiCommands,
   ...environmentCommands,
   ...changeCommands,
   ...syncCommands,
+  ...historyCommands,
 ]
 
 export function findCommand(id: string): Command {

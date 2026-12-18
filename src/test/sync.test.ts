@@ -176,3 +176,25 @@ describe('pull and resolve', () => {
     assert.equal(listCommits('w').length, 0)
   })
 })
+
+describe('history and diff', () => {
+  it('lists commits newest first and describes a commit and the uncommitted changes without values', async () => {
+    edit((workspace) => (workspace.tree[0].url = '/v2/login'))
+    assert.deepEqual((await run('sync.diff')).changes, ['Changed: Request "GET login" (URL)'])
+    await run('sync.commit', { message: 'move login' })
+    edit((workspace) => (workspace.tree[0].url = '/v3/login'))
+    await run('sync.commit', { message: 'move login again' })
+
+    const history = await run('sync.history', { limit: 1 })
+    assert.equal(history.total, 2)
+    assert.equal(history.commits.length, 1)
+    assert.equal(history.commits[0].message, 'move login again')
+    assert.equal(history.commits[0].isHead, true)
+
+    const second = await run('sync.diff', { commitId: history.commits[0].id })
+    assert.deepEqual(second.changes, ['Changed: Request "GET login" (URL)'])
+    assert.equal(second.from.message, 'move login')
+    assert.deepEqual((await run('sync.diff')).changes, [])
+    await assert.rejects(async () => run('sync.diff', { commitId: 'missing' }), /was not found/)
+  })
+})
