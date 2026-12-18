@@ -10,9 +10,10 @@ describe('installSkills', () => {
     const home = mkdtempSync(join(tmpdir(), 'skills-'))
     try {
       const roots = skillRoots(home, {})
-      assert.equal(installSkills(['gemini'], roots).length, 2)
+      assert.equal(installSkills(['gemini'], roots).length, 3)
       assert.match(readFileSync(join(home, '.gemini/skills/restriflow-desktop/SKILL.md'), 'utf8'), /name: restriflow-desktop/)
       assert.match(installSkills(['gemini'], roots)[1]!, /^Updated .*restriflow-cloud/)
+      assert.match(readFileSync(join(home, '.gemini/skills/restriflow-stitchkit/SKILL.md'), 'utf8'), /name: restriflow-stitchkit/)
       assert.equal(existsSync(join(home, '.claude')), false)
     } finally {
       rmSync(home, { recursive: true, force: true })

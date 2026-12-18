@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { checkbox, select } from '@inquirer/prompts'
 
-const skillNames = ['restriflow-desktop', 'restriflow-cloud']
+const skillNames = ['restriflow-desktop', 'restriflow-cloud', 'restriflow-stitchkit']
 
 export function skillRoots(home = homedir(), env: NodeJS.ProcessEnv = process.env): Record<string, string> {
   return {
