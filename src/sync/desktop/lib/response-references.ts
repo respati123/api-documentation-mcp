@@ -62,6 +62,24 @@ export function isRequestReference(name: string): boolean {
   return name.trim().startsWith(requestPrefix)
 }
 
+// The short text a saved-response reference shows in a field, such as "Login › data.token". The request name comes from the caller, which
+// knows the tree; an unknown request keeps its id. Anything that is not a readable response reference is shown as it is.
+export function referenceLabel(text: string, requestName: (requestId: string) => string | undefined): string {
+  let name: string
+  try {
+    name = splitReference(text).name
+  } catch {
+    return text.trim()
+  }
+  if (!name.startsWith(responsePrefix)) return name
+  const rest = name.slice(responsePrefix.length)
+  const dot = rest.indexOf('.')
+  const requestId = dot === -1 ? rest : rest.slice(0, dot)
+  const detail = dot === -1 ? '' : rest.slice(dot + 1)
+  const path = detail.startsWith('body.$') ? detail.slice('body.$'.length).replace(/^\./, '') : detail.replace(/^header\./, 'header ')
+  return `${requestName(requestId) ?? requestId} › ${path || 'body'}`
+}
+
 // Any reference, response or request. These names are reserved, so a variable can never use them.
 export function isReference(name: string): boolean {
   return isResponseReference(name) || isRequestReference(name)
@@ -209,7 +227,7 @@ function requireFullBody(saved: SavedResponseSnapshot, requestId: string): void 
 type PathStep = { key: string } | { index: number }
 
 // Reads a path such as $.data.items[0].id. Anything else is refused, so an unsupported path never silently picks a wrong value.
-function parseJsonPath(path: string): PathStep[] {
+export function parseJsonPath(path: string): PathStep[] {
   if (!path.startsWith('$')) throw new ResponseReferenceError('invalid', `The path "${path}" must start with $.`)
   const steps: PathStep[] = []
   let position = 1
