@@ -69,6 +69,56 @@ function winnerOf(id: string, mine: FlatNode | undefined, theirs: FlatNode | und
   return changedAt(mine) > changedAt(theirs) ? 'local' : 'remote'
 }
 
+// Each side can move a folder into one the other side moved into it. Such a loop hangs off no root, so both would be lost.
+function breakLoops(selected: Map<string, FlatNode>, local: Map<string, FlatNode>, base: Map<string, FlatNode>): void {
+  for (const start of [...selected.keys()]) {
+    for (;;) {
+      const path: string[] = []
+      let id = start
+      while (selected.has(id) && !path.includes(id)) {
+        path.push(id)
+        id = selected.get(id)?.parentId ?? ''
+      }
+      if (!selected.has(id)) break
+      let moved = false
+      for (const member of path.slice(path.indexOf(id))) {
+        const entry = selected.get(member)
+        // Back to where this device has it, which has no loop.
+        const home = local.get(member)?.parentId ?? base.get(member)?.parentId
+        if (!entry || home === undefined || home === entry.parentId) continue
+        selected.set(member, { ...entry, parentId: home })
+        moved = true
+      }
+      const entry = selected.get(id)
+      if (!moved && entry) selected.set(id, { ...entry, parentId: '' })
+    }
+  }
+}
+
+// The ids a side put somewhere: new ones, ones moved to another folder, and ones reordered among their siblings.
+function placedBy(base: Map<string, FlatNode>, side: Map<string, FlatNode>): Set<string> {
+  const placed = new Set<string>()
+  const stayed = new Map<string, Array<{ id: string; before: number }>>()
+  for (const [id, entry] of side) {
+    const before = base.get(id)
+    if (!before || before.parentId !== entry.parentId) placed.add(id)
+    else stayed.set(entry.parentId, [...(stayed.get(entry.parentId) ?? []), { id, before: before.order }])
+  }
+  for (const siblings of stayed.values()) {
+    // The longest run that keeps the base order did not move. The rest did.
+    const runs: Array<Array<{ id: string; before: number }>> = []
+    for (const sibling of siblings) {
+      const longest = runs
+        .filter((run) => run.every((item) => item.before < sibling.before))
+        .reduce<typeof siblings>((best, run) => (run.length > best.length ? run : best), [])
+      runs.push([...longest, sibling])
+    }
+    const kept = new Set(runs.reduce<typeof siblings>((best, run) => (run.length > best.length ? run : best), []).map((item) => item.id))
+    for (const sibling of siblings) if (!kept.has(sibling.id)) placed.add(sibling.id)
+  }
+  return placed
+}
+
 export function mergeTreeSnapshots(
   baseTree: ApiNode[],
   localTree: ApiNode[],
@@ -93,7 +143,6 @@ export function mergeTreeSnapshots(
     return winner === 'local' ? mine : theirs
   }
 
-  const fromLocal = new Set<string>()
   for (const id of ids) {
     const before = base.get(id)
     const mine = local.get(id)
@@ -106,8 +155,8 @@ export function mergeTreeSnapshots(
     else if (sameState(mine, theirs)) choice = mine
     else choice = resolve(id, mine, theirs)
     if (choice) selected.set(id, choice)
-    if (choice && choice === mine) fromLocal.add(id)
   }
+  breakLoops(selected, local, base)
 
   // Siblings start in base order. A node taken from the local tree is then placed where it sits there.
   const rank = (id: string) => base.get(id)?.order ?? Number.MAX_SAFE_INTEGER
@@ -118,7 +167,11 @@ export function mergeTreeSnapshots(
     const parentId = entry.parentId && selected.has(entry.parentId) ? entry.parentId : ''
     lists.set(parentId, [...(lists.get(parentId) ?? []), id])
   }
-  followTreeOrder(lists, localTree, fromLocal)
+  // A node each side placed goes where that side has it. This device comes last, so it wins when both placed one.
+  const placedIn = (side: Map<string, FlatNode>) =>
+    new Set([...placedBy(base, side)].filter((id) => selected.get(id)?.parentId === side.get(id)?.parentId))
+  followTreeOrder(lists, remoteTree, placedIn(remote))
+  followTreeOrder(lists, localTree, placedIn(local))
 
   function build(parentId: string, path = new Set<string>()): ApiNode[] {
     return (lists.get(parentId) ?? []).flatMap((id): ApiNode[] => {

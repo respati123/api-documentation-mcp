@@ -22,4 +22,5 @@ type LocalCommit = {
   variables?: import('./lib/workspace-variables.js').WorkspaceVariables
   createdAt: string
   pushed: boolean
+  branchId?: string
 }

@@ -47,7 +47,7 @@ export function migrateNode(value: unknown): ApiNode | null {
       bodyFields: Array.isArray(item.bodyFields) ? item.bodyFields.filter(isBodyField) : [],
       headers: Array.isArray(item.headers)
         ? item.headers.filter(isHeaderField)
-        : [{ id: crypto.randomUUID(), name: 'Accept', value: '*/*', enabled: true }],
+        : [{ id: `${item.id}-accept`, name: 'Accept', value: '*/*', enabled: true }],
       pathParams: Array.isArray(item.pathParams) ? item.pathParams.filter(isParamField) : [],
       documentation: typeof item.documentation === 'string' ? item.documentation : '',
       preScript: typeof item.preScript === 'string' ? item.preScript : undefined,
@@ -128,7 +128,7 @@ export function normalizeResponseDefinitions(value: unknown): ResponseDefinition
           if (typeof media.mediaType !== 'string') return []
           return [
             {
-              id: typeof media.id === 'string' ? media.id : crypto.randomUUID(),
+              id: typeof media.id === 'string' ? media.id : `content-${media.mediaType}`,
               mediaType: media.mediaType,
               schema: typeof media.schema === 'string' ? media.schema : '',
               example: typeof media.example === 'string' ? media.example : '',
@@ -138,7 +138,7 @@ export function normalizeResponseDefinitions(value: unknown): ResponseDefinition
       : []
     return [
       {
-        id: typeof response.id === 'string' ? response.id : crypto.randomUUID(),
+        id: typeof response.id === 'string' ? response.id : `response-${response.statusCode}`,
         statusCode: response.statusCode,
         description: typeof response.description === 'string' ? response.description : '',
         content,

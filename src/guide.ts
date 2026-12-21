@@ -142,7 +142,7 @@ Do this when the user asks to update, improve, or add detail to documentation.
 
 ## 8c. Commit, pull, and push
 - Run sync_status first. It shows uncommitted changes, unpushed commits, and whether the cloud is newer.
-- sync_commit commits every change on this device. sync_pull brings the cloud changes in, and refuses while there are uncommitted changes.
+- sync_commit commits every change on this device. sync_pull brings the cloud changes in and keeps uncommitted changes and unpushed commits on top.
 - To push, call sync_push_preview, show it, and stop. Call sync_push only after the user approves that exact preview, never in the same turn.
 - When the preview says publishesNewCloudWorkspace, say clearly that a new cloud workspace will be created, under which account and server. Pass confirmPublish true only after the user agreed to that.
 - When sync_pull reports conflicts, nothing has changed. For each one, tell the user what changed on each side, which side you suggest and why, and what is lost. A choice replaces the whole item.
