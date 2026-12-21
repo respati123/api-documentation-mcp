@@ -300,8 +300,8 @@ export const syncCommands = [
         token: cloud.token,
         role: remote?.role ?? workspace.role,
         workspace,
-        tree: workspace.tree,
-        variables: normalizeWorkspaceVariables(workspace.variables),
+        // One command, one snapshot: the writer refuses the save if the app changed the workspace meanwhile.
+        current: () => ({ ...workspace, variables: normalizeWorkspaceVariables(workspace.variables) }),
         translate: (key) => pushMessages[key],
         listCommits: async (id) => listCommits(id),
         saveWorkspace: async (next) => write(next),

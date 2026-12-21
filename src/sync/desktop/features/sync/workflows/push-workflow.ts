@@ -3,16 +3,17 @@ import { rebaseOntoCloudHead, sharedCommitOf } from '../lib/push-commits.js'
 import type { CloudWorkspaceRecord } from '../models/cloud-workspace.model.js'
 import { ApiError } from '../../../lib/api.js'
 import { stripLocalFilePaths } from '../../../lib/merge.js'
-import { normalizeWorkspaceVariables, shareableWorkspaceVariables, type WorkspaceVariables } from '../../../lib/workspace-variables.js'
+import { normalizeWorkspaceVariables, shareableWorkspaceVariables } from '../../../lib/workspace-variables.js'
 import type { ApiNode } from '../../../shared/models/api-node.model.js'
 
 // Everything the push needs from its caller. Storage and network are passed in, so the flow can be tested as it is.
 export type PushDeps = {
   token: string
   role: 'owner' | 'editor' | 'viewer' | null | undefined
+  // The workspace as it was when Push was pressed. It says what to send.
   workspace: LocalWorkspace
-  tree: ApiNode[]
-  variables: WorkspaceVariables
+  // The same workspace as it is now, with what was typed while the cloud answered. It is what gets saved.
+  current: () => LocalWorkspace
   translate: (key: 'viewer' | 'nothing' | 'conflictOnCloud' | 'conflictPublished' | 'pushed' | 'failed' | 'saveRefused') => string
   listCommits: (workspaceId: string) => Promise<LocalCommit[]>
   // False when the app refused the save, because the workspace changed outside it.
@@ -57,12 +58,10 @@ export async function pushWorkspaceCommits(deps: PushDeps): Promise<PushOutcome>
       const cloudBaseTree = normalizeSharedTree(cloud.tree ?? [])
       const cloudBaseVariables = normalizeSharedVariables(cloud.variables ?? baseVariables)
       target = {
-        ...deps.workspace,
+        ...deps.current(),
         cloudId,
         role: 'owner',
-        tree: deps.tree,
         baseTree: cloudBaseTree,
-        variables: deps.variables,
         baseVariables: cloudBaseVariables,
         baseCommitId: cloud.headCommitId,
       }
@@ -96,12 +95,12 @@ export async function pushWorkspaceCommits(deps: PushDeps): Promise<PushOutcome>
     await Promise.all(pushed.map((commit) => deps.saveCommit(deps.workspace.id, commit)))
 
     const last = pending[pending.length - 1]
+    const now = deps.current()
     const updated: LocalWorkspace = {
-      ...target,
+      ...now,
       cloudId,
-      tree: deps.tree,
-      baseTree: last ? normalizeTree(last.tree) : deps.tree,
-      variables: deps.variables,
+      role: target.role,
+      baseTree: last ? normalizeTree(last.tree) : now.baseTree,
       baseVariables: normalizeSharedVariables(last?.variables ?? deps.workspace.baseVariables),
       baseCommitId: headCommitId,
       localHeadId: headCommitId,

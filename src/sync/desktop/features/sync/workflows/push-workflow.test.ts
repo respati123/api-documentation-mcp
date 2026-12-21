@@ -32,8 +32,7 @@ function deps(overrides: Partial<PushDeps> = {}): PushDeps {
     token: 't',
     role: 'owner',
     workspace,
-    tree: [],
-    variables: { globals: [], environments: [] },
+    current: () => workspace,
     translate,
     listCommits: vi.fn(async () => [commit('a'), commit('b', true)]),
     saveWorkspace: vi.fn(async () => true),
@@ -109,6 +108,20 @@ describe('pushWorkspaceCommits', () => {
     const outcome = await pushWorkspaceCommits(d)
     expect(vi.mocked(d.push).mock.calls[0][0].commits.map((item) => item.id)).toEqual(['merge', 'next'])
     expect(outcome.kind === 'pushed' && outcome.pushed.map((item) => item.id)).toEqual(['old', 'merge', 'next'])
+  })
+
+  it('saves the content the workspace has when the cloud answers, not the one at the click', async () => {
+    let now: LocalWorkspace = workspace
+    const typed: LocalWorkspace['tree'] = [{ id: 'new', kind: 'folder', name: 'Typed during push', children: [] }]
+    const saveWorkspace = vi.fn(async (_saved: LocalWorkspace) => true)
+    const push = vi.fn(async () => {
+      now = { ...workspace, tree: typed }
+      return 'head-2'
+    })
+
+    await pushWorkspaceCommits(deps({ current: () => now, saveWorkspace, push }))
+
+    expect(saveWorkspace).toHaveBeenCalledWith(expect.objectContaining({ tree: typed, baseCommitId: 'head-2' }))
   })
 
   it('reports a failure to read the local commits', async () => {
