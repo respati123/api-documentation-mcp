@@ -21,12 +21,10 @@ const resolvePreviews = previewStore<ResolvePreview>('resolve-previews')
 
 const pullMessages = {
   upToDate: 'Already up to date.',
-  blocked: 'There are uncommitted changes. Commit them first, then pull.',
   conflicts: 'The same items changed on this device and on the cloud. Nothing was changed.',
   failed: 'The pull failed.',
   pulled: 'Pulled the cloud changes.',
-  merged: 'Merged the cloud changes with your commits. Push when ready.',
-  resolved: 'Conflicts resolved in a merge commit. Push when ready.',
+  resolved: 'Conflicts resolved. Push when ready.',
   saveRefused: 'The workspace changed in the desktop app while this ran, so nothing was saved. Try again.',
 }
 const pushMessages = {
@@ -64,21 +62,23 @@ async function remoteOf(cloud: Cloud, workspace: LocalWorkspace): Promise<Remote
   return remote
 }
 
-// Runs the app's pull. A merge commit is written together with the workspace, so a refused save leaves nothing behind.
-function pullDeps(raw: string, workspace: LocalWorkspace, remote: RemoteHead, token: string, dryRun: boolean): PullDeps {
+// Runs the app's pull. Rewritten commits are written together with the workspace, so a refused save leaves nothing behind.
+function pullDeps(raw: string, workspace: LocalWorkspace, remote: RemoteHead, cloud: Cloud, dryRun: boolean): PullDeps {
   const write = workspaceWriter(raw)
-  const queued: LocalCommit[] = []
   return {
-    token,
+    token: cloud.token,
     workspace,
     tree: workspace.tree,
     variables: normalizeWorkspaceVariables(workspace.variables),
     activeEnvironmentId: workspace.activeEnvironmentId ?? null,
     translate: (key) => pullMessages[key],
     pullCloud: async () => remote,
+    findCloudCommit: async (commitId) => {
+      const commit = await cloud.commit(workspace.cloudId ?? '', commitId)
+      return commit && { tree: normalizeSharedTree(commit.tree), variables: normalizeSharedVariables(commit.variables) }
+    },
     listCommits: async (id) => listCommits(id),
-    saveWorkspace: async (next) => !dryRun && write(next, queued),
-    saveCommit: async (_id, commit) => void queued.push(commit),
+    save: async (next, commits) => !dryRun && write(next, commits),
   }
 }
 
@@ -87,10 +87,10 @@ async function pendingConflicts(id: string) {
   const cloud = await openCloud()
   const remote = await remoteOf(cloud, workspace)
   // A dry run saves nothing, so a pull without conflicts is left for sync.pull to apply.
-  const outcome = await pullWorkspaceChanges(pullDeps(raw, workspace, remote, cloud.token, true))
-  if (outcome.kind === 'blocked') throw new Error(outcome.message)
+  const outcome = await pullWorkspaceChanges(pullDeps(raw, workspace, remote, cloud, true))
+  if (outcome.kind === 'failed' && outcome.message !== pullMessages.saveRefused) throw new Error(outcome.message)
   if (outcome.kind !== 'conflicts') throw new Error('There are no conflicts to resolve. Run sync.pull.')
-  return { raw, workspace, remote, pending: outcome.pending }
+  return { raw, workspace, remote, cloud, pending: outcome.pending }
 }
 
 async function pushPlan(id: string) {
@@ -161,16 +161,17 @@ export const syncCommands = [
     id: 'sync.pull',
     group: 'sync',
     title: 'Pull cloud changes',
-    description: 'Bring the cloud changes into a workspace. Uncommitted changes stay on top. An item changed on both sides keeps the newer change.',
+    description: 'Bring the cloud changes into a workspace. Uncommitted changes and unpushed commits stay on top. When an item changed on both sides, nothing changes and the conflicts are returned.',
     params: z.object({ workspaceId }),
     readOnly: false,
     run: async ({ workspaceId: id }) => {
       const { raw, workspace } = readCopy(id)
       const cloud = await openCloud()
       const remote = await remoteOf(cloud, workspace)
-      const outcome = await pullWorkspaceChanges(pullDeps(raw, { ...workspace, role: remote.role }, remote, cloud.token, false))
+      const outcome = await pullWorkspaceChanges(pullDeps(raw, { ...workspace, role: remote.role }, remote, cloud, false))
       if (outcome.kind === 'conflicts') return { state: 'conflicts', message: outcome.message, conflicts: describeConflicts(outcome.pending) }
-      if (outcome.kind === 'failed' || outcome.kind === 'blocked') throw new Error(outcome.message)
+      if (outcome.kind === 'failed') throw new Error(outcome.message)
+      if (outcome.kind === 'stale') throw new Error(pullMessages.saveRefused)
       if (outcome.kind === 'branches') throw new Error('This workspace syncs its collections by branch. Use the desktop app for it.')
       if (outcome.kind === 'upToDate') return { state: 'upToDate', message: outcome.message }
       return {
@@ -222,18 +223,18 @@ export const syncCommands = [
     id: 'sync.resolve',
     group: 'sync',
     title: 'Apply conflict resolution',
-    description: 'Apply the choices from sync.resolve_preview in a merge commit. Only call after the user approved that exact preview.',
+    description: 'Apply the choices from sync.resolve_preview. Only call after the user approved that exact preview.',
     params: z.object({ previewId: z.uuid() }),
     readOnly: false,
     destructive: true,
     run: async ({ previewId }) => {
       const preview = resolvePreviews.load(previewId)
       if (!preview) throw new Error('This preview expired or was not found. Run sync.resolve_preview again.')
-      const { raw, workspace, remote, pending } = await pendingConflicts(preview.workspaceId)
+      const { raw, workspace, remote, cloud, pending } = await pendingConflicts(preview.workspaceId)
       if (hashRaw(raw) !== preview.rowHash || remote.headCommitId !== preview.remoteHeadId) {
         throw new Error('The workspace or the cloud changed after the preview. Run sync.pull and preview again.')
       }
-      const deps = pullDeps(raw, workspace, remote, '', false)
+      const deps = pullDeps(raw, workspace, remote, cloud, false)
       const outcome = await resolvePendingMerge({ ...deps, pending, choices: preview.choices })
       if (outcome.kind !== 'resolved') throw new Error(outcome.kind === 'refused' ? outcome.message : 'Every conflict needs a choice.')
       resolvePreviews.remove(previewId)

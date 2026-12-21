@@ -17,6 +17,8 @@ export type Cloud = {
   token: string
   user: { id: string; email: string }
   pull(cloudId: string): Promise<RemoteHead>
+  // Null when the cloud has no such commit.
+  commit(cloudId: string, commitId: string): Promise<{ tree: unknown[]; variables: unknown } | null>
   create(input: { name: string; tree: unknown[]; variables: unknown }): Promise<CloudWorkspaceRecord>
   push(cloudId: string, commits: LocalCommit[]): Promise<string>
 }
@@ -51,6 +53,16 @@ export async function openCloud(): Promise<Cloud> {
         variables: workspace.variables,
         role: workspace.role,
         usesBranches: workspace.usesBranches === true,
+      }
+    },
+    async commit(cloudId, commitId) {
+      try {
+        const { commit } = await call(`/api/workspaces/${encodeURIComponent(cloudId)}/sync/history/${encodeURIComponent(commitId)}`)
+        if (!Array.isArray(commit?.tree)) throw new Error('The cloud answer has no commit content.')
+        return { tree: commit.tree, variables: commit.variables }
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null
+        throw error
       }
     },
     async create(input) {

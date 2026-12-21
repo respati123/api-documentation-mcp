@@ -12,6 +12,8 @@ const files = [
   'features/request/lib/url-params.ts',
   'features/sync/lib/push-commits.ts',
   'features/sync/lib/push-commits.test.ts',
+  'features/sync/lib/rebase.ts',
+  'features/sync/lib/rebase.test.ts',
   'features/sync/models/cloud-workspace.model.ts',
   'features/sync/workflows/pull-workflow.ts',
   'features/sync/workflows/pull-workflow.test.ts',
