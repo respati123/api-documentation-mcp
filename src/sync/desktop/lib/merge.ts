@@ -69,6 +69,32 @@ function winnerOf(id: string, mine: FlatNode | undefined, theirs: FlatNode | und
   return changedAt(mine) > changedAt(theirs) ? 'local' : 'remote'
 }
 
+// Each side can move a folder into one the other side moved into it. Such a loop hangs off no root, so both would be lost.
+function breakLoops(selected: Map<string, FlatNode>, local: Map<string, FlatNode>, base: Map<string, FlatNode>): void {
+  for (const start of [...selected.keys()]) {
+    for (;;) {
+      const path: string[] = []
+      let id = start
+      while (selected.has(id) && !path.includes(id)) {
+        path.push(id)
+        id = selected.get(id)?.parentId ?? ''
+      }
+      if (!selected.has(id)) break
+      let moved = false
+      for (const member of path.slice(path.indexOf(id))) {
+        const entry = selected.get(member)
+        // Back to where this device has it, which has no loop.
+        const home = local.get(member)?.parentId ?? base.get(member)?.parentId
+        if (!entry || home === undefined || home === entry.parentId) continue
+        selected.set(member, { ...entry, parentId: home })
+        moved = true
+      }
+      const entry = selected.get(id)
+      if (!moved && entry) selected.set(id, { ...entry, parentId: '' })
+    }
+  }
+}
+
 // The ids a side put somewhere: new ones, ones moved to another folder, and ones reordered among their siblings.
 function placedBy(base: Map<string, FlatNode>, side: Map<string, FlatNode>): Set<string> {
   const placed = new Set<string>()
@@ -130,6 +156,7 @@ export function mergeTreeSnapshots(
     else choice = resolve(id, mine, theirs)
     if (choice) selected.set(id, choice)
   }
+  breakLoops(selected, local, base)
 
   // Siblings start in base order. A node taken from the local tree is then placed where it sits there.
   const rank = (id: string) => base.get(id)?.order ?? Number.MAX_SAFE_INTEGER

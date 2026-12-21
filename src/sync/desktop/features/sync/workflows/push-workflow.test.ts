@@ -85,6 +85,19 @@ describe('pushWorkspaceCommits', () => {
     expect(outcome.published).toBeNull()
   })
 
+  it('asks for a pull when an older app left a commit behind the head, and sends nothing', async () => {
+    const push = vi.fn(async () => 'head-1')
+    const commits = [
+      { ...commit('old'), parentIds: ['stale-head'] },
+      { ...commit('next'), parentIds: ['head-0'] },
+    ]
+
+    const outcome = await pushWorkspaceCommits(deps({ listCommits: vi.fn(async () => commits), push }))
+
+    expect(outcome.kind).toBe('conflict')
+    expect(push).not.toHaveBeenCalled()
+  })
+
   it('skips commits already folded into a merge, and still marks them pushed', async () => {
     const d = deps({
       listCommits: vi.fn(async () => [

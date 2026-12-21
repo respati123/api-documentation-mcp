@@ -25,6 +25,7 @@ const pullMessages = {
   failed: 'The pull failed.',
   pulled: 'Pulled the cloud changes.',
   resolved: 'Conflicts resolved. Push when ready.',
+  changed: 'The workspace changed since it was compared, so nothing was saved. Run sync.pull again.',
   saveRefused: 'The workspace changed in the desktop app while this ran, so nothing was saved. Try again.',
 }
 const pushMessages = {

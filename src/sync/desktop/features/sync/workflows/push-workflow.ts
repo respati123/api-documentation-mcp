@@ -77,6 +77,12 @@ export async function pushWorkspaceCommits(deps: PushDeps): Promise<PushOutcome>
 
     // The server accepts only a chain that starts at its head. Commits already folded into a later merge are not sent.
     const start = pending.reduce((found, commit, index) => (commit.parentIds.includes(target.baseCommitId ?? '') ? index : found), 0)
+    // An older app moved the head without moving the unpushed commits. Sending only the newer ones would undo the pull.
+    const behind = start > 0 && (pending[start]?.parentIds.length ?? 0) < 2 && !pending[0]?.parentIds.includes(target.baseCommitId ?? '')
+    if (behind) {
+      const message = deps.translate('conflictOnCloud')
+      return { kind: 'conflict', message, reason: message, workspaceAlreadyOnCloud: true, published }
+    }
     const headCommitId = await deps.push({
       token: deps.token,
       cloudId,

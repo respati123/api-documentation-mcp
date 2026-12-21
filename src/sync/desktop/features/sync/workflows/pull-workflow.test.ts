@@ -165,6 +165,9 @@ describe('resolvePendingMerge', () => {
       pending: outcome.pending,
       choices: {},
       workspace: base,
+      tree: commit.tree,
+      variables: empty,
+      listCommits: vi.fn(async () => [commit]),
       activeEnvironmentId: null,
       translate,
       save: vi.fn(async () => true),
@@ -186,6 +189,19 @@ describe('resolvePendingMerge', () => {
     expect(outcome.applied.commits[0]).toMatchObject({ id: 'local-1', parentIds: ['head-2'] })
     expect(urls(outcome.applied.commits[0]?.tree ?? [])).toEqual([url])
     expect(outcome.applied.workspace.baseCommitId).toBe('head-2')
+  })
+
+  it.each<[string, Partial<ResolveDeps>]>([
+    ['the tree was edited', { tree: [request('a', 'edited since')] }],
+    ['the head moved', { workspace: { ...base, baseCommitId: 'head-2' } }],
+    ['a commit was added', { listCommits: vi.fn(async () => [unpushed('local-1', 'head-1', []), unpushed('local-2', 'local-1', [])]) }],
+  ])('writes nothing when %s after the question was asked', async (_case, change) => {
+    const save = vi.fn(async () => true)
+
+    const outcome = await resolvePendingMerge(await resolveDeps({ choices: { a: 'local' }, save, ...change }))
+
+    expect(outcome).toEqual({ kind: 'refused', message: 'changed' })
+    expect(save).not.toHaveBeenCalled()
   })
 
   it('refuses a merge that belongs to another workspace', async () => {

@@ -6,6 +6,8 @@ import type { ApiNode } from '../../../shared/models/api-node.model.js'
 
 export type PendingMergeState = {
   workspaceId: string
+  // The head the workspace was on when the question was asked.
+  baseCommitId: string | null
   remoteHeadId: string
   remoteTree: ApiNode[]
   localTree: ApiNode[]
@@ -20,7 +22,7 @@ export type PendingMergeState = {
 
 export type Choices = Record<string, 'local' | 'remote'>
 
-export type PullKey = 'upToDate' | 'conflicts' | 'failed' | 'pulled' | 'resolved' | 'saveRefused'
+export type PullKey = 'upToDate' | 'conflicts' | 'failed' | 'pulled' | 'resolved' | 'saveRefused' | 'changed'
 
 // What is on screen for the workspace being pulled.
 export type Latest = {
@@ -140,6 +142,7 @@ export async function pullWorkspaceChanges(deps: PullDeps): Promise<PullOutcome>
         message: deps.translate('conflicts'),
         pending: {
           workspaceId: workspace.id,
+          baseCommitId: workspace.baseCommitId,
           remoteHeadId: remote.headCommitId,
           remoteTree,
           localTree: latest.tree,
@@ -170,7 +173,10 @@ export async function pullWorkspaceChanges(deps: PullDeps): Promise<PullOutcome>
   }
 }
 
-export type ResolveDeps = Pick<PullDeps, 'workspace' | 'activeEnvironmentId' | 'translate' | 'save'> & {
+export type ResolveDeps = Pick<
+  PullDeps,
+  'workspace' | 'tree' | 'variables' | 'activeEnvironmentId' | 'translate' | 'listCommits' | 'save'
+> & {
   pending: PendingMergeState
   choices: Choices
 }
@@ -180,11 +186,24 @@ export type ResolveOutcome =
   | { kind: 'refused'; message: string }
   | { kind: 'resolved'; message: string; applied: Applied }
 
+// True when another process changed the workspace after the merge was compared, so applying it would undo that change.
+async function changedSince(deps: ResolveDeps): Promise<boolean> {
+  const { pending, workspace } = deps
+  const ids = (commits: LocalCommit[]) => commits.map((commit) => commit.id).join()
+  return (
+    workspace.baseCommitId !== pending.baseCommitId ||
+    JSON.stringify(deps.tree) !== JSON.stringify(pending.localTree) ||
+    JSON.stringify(deps.variables) !== JSON.stringify(pending.localVariables) ||
+    ids(unpushedCommits(await deps.listCommits(workspace.id), null)) !== ids([...pending.work.alreadyOnCloud, ...pending.work.commits])
+  )
+}
+
 // Applies the user's choices to a pending merge. Nothing happens until the variables, if they conflict, have a choice.
 export async function resolvePendingMerge(deps: ResolveDeps): Promise<ResolveOutcome> {
   const { pending, choices, workspace } = deps
   if (pending.variableConflict && !choices[workspaceVariablesChangeId]) return { kind: 'incomplete' }
   if (pending.workspaceId !== workspace.id) return { kind: 'refused', message: deps.translate('failed') }
+  if (await changedSince(deps)) return { kind: 'refused', message: deps.translate('changed') }
   const rebased = rebaseLocalWork({
     work: pending.work,
     working: { tree: pending.localTree, variables: pending.localVariables },
