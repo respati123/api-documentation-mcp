@@ -306,6 +306,22 @@ describe('request sections', () => {
     assert.equal(read.auth.token, '<redacted>')
   })
 
+  it('refuses to write a hidden value back, so the stored secret survives', async () => {
+    await assert.rejects(run('request.update', { workspaceId, requestId: id, patch: { auth: { type: 'bearer', token: '<redacted>' } } }), /was not shown/)
+    await assert.rejects(run('request.create', { workspaceId, parentId: null, request: { name: 'Copy', method: 'GET', url: '/x?token=<redacted>' } }), /was not shown/)
+  })
+
+  it('hides a token in a templated URL and a password in GraphQL variables', async () => {
+    const made = (await run('request.create', {
+      workspaceId,
+      parentId: null,
+      request: { name: 'Query', method: 'POST', url: '{{baseUrl}}/graphql?token=sample-literal', bodyMode: 'graphql', bodyVariables: '{"password":"sample-literal"}' },
+    })) as { id: string }
+    const read = await run('request.get', { workspaceId, requestId: made.id })
+    assert.ok(!JSON.stringify(read).includes('sample-literal'), JSON.stringify(read))
+    await run('request.delete', { workspaceId, requestId: made.id, confirm: true })
+  })
+
   it('updates headers, params, body, responses, and docs in one patch and keeps auth', async () => {
     await run('request.update', {
       workspaceId,
@@ -602,11 +618,12 @@ describe('saved responses, OpenAPI, and client code', () => {
   })
 
   it('lists, reads with tokens hidden, and deletes a saved response only when confirmed', async () => {
-    await saveResponse(dataDir, { workspaceId, requestId, environmentId: null, url: 'https://x.example.com/', status: 200, statusText: 'OK', headers: { 'set-cookie': 'sid=abc' }, body: '{"data":{"token":"abc","name":"ok"}}' })
+    await saveResponse(dataDir, { workspaceId, requestId, environmentId: null, url: 'https://x.example.com/', status: 200, statusText: 'OK', headers: { 'set-cookie': 'sid=abc', location: '/next?token=sample-literal' }, body: '{"data":{"token":"abc","name":"ok"}}' })
     const list = (await run('response.list', { workspaceId, environmentId: null })) as { responses: Array<{ requestId: string; requestName: string | null }> }
     assert.ok(list.responses.some((item) => item.requestId === requestId && item.requestName === 'Token'))
     const read = (await run('response.get', { workspaceId, requestId, environmentId: null })) as { headers: Record<string, string>; body: string }
     assert.equal(read.headers['set-cookie'], '<redacted>')
+    assert.equal(read.headers.location, '/next?token=<redacted>')
     assert.ok(read.body.includes('"name": "ok"') && !read.body.includes('"abc"'))
     await assert.rejects(async () => run('response.delete', { workspaceId, requestId, environmentId: null }))
     assert.deepEqual(await run('response.delete', { workspaceId, requestId, environmentId: null, confirm: true }), { deleted: true, requestId, environmentId: null })

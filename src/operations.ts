@@ -1,10 +1,17 @@
 import { randomUUID } from 'node:crypto'
 import { findNode, findParentId, insertNode, isFolder, normalizeRequest, removeNode, updateNode } from './tree.js'
 import { summarize } from './redact.js'
+import { redactedMarker } from './redaction.js'
 import { assertReferences } from './response-references.js'
 import type { ChangeOperation, PlannedChange, SyncTreeNode } from './types.js'
 
 export type OperationResult = { tree: SyncTreeNode[]; summary: PlannedChange['summary'][number] }
+
+// A read shows <redacted> in place of a secret. Writing that back would replace the stored value.
+function assertNoMarker(next: SyncTreeNode, before?: SyncTreeNode) {
+  const count = (node?: SyncTreeNode) => (node ? JSON.stringify(node).split(redactedMarker).length - 1 : 0)
+  if (count(next) > count(before)) throw new Error(`${redactedMarker} stands for a secret that was not shown. Leave that field out of the change, or write a {{variable}} reference.`)
+}
 
 // Applies one collection operation and describes it for a preview. The same code runs for direct commands and for previewed batches.
 export function applyOperation(tree: SyncTreeNode[], operation: ChangeOperation): OperationResult {
@@ -20,6 +27,7 @@ export function applyOperation(tree: SyncTreeNode[], operation: ChangeOperation)
     const parent = operation.parentId ? findNode(tree, operation.parentId) : undefined
     if (operation.parentId && (!parent || !isFolder(parent))) throw new Error(`Parent folder "${operation.parentId}" was not found.`)
     const request = normalizeRequest(operation.request)
+    assertNoMarker(request)
     assertReferences(JSON.stringify(request))
     return { tree: insertNode(tree, operation.parentId, request), summary: { action: operation.action, target: request.name, after: summarize(request) } }
   }
@@ -31,6 +39,7 @@ export function applyOperation(tree: SyncTreeNode[], operation: ChangeOperation)
       before,
     )
     assertReferences(JSON.stringify(updated))
+    assertNoMarker(updated, before)
     const result = updateNode(tree, operation.requestId, () => updated)
     return { tree: result.tree, summary: { action: operation.action, target: updated.name, before: summarize(before), after: summarize(updated) } }
   }

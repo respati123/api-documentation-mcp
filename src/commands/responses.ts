@@ -62,7 +62,7 @@ export const responseCommands = [
         status: saved.status,
         statusText: saved.statusText,
         url: sanitizeUrl(saved.url),
-        headers: Object.fromEntries(Object.entries(saved.headers).map(([name, value]) => [name, isSensitiveName(name) ? maskSecret(value) : value])),
+        headers: Object.fromEntries(Object.entries(saved.headers).map(([name, value]) => [name, isSensitiveName(name) ? maskSecret(value) : sanitizeUrl(value)])),
         body: redactBody(saved.body.length > maxShownBodyChars ? saved.body.slice(0, maxShownBodyChars) : saved.body),
         bodyTruncated: saved.truncated || saved.body.length > maxShownBodyChars,
       }

@@ -19,6 +19,7 @@ const files = [
   'features/sync/workflows/pull-workflow.test.ts',
   'features/sync/workflows/push-workflow.ts',
   'features/sync/workflows/push-workflow.test.ts',
+  'lib/merge.test.ts',
   'lib/merge.ts',
   'lib/openapi.ts',
   'lib/response-references.ts',
