@@ -51,6 +51,18 @@ restriflow cloud call workspaces_list '{}'   # run one tool, print its JSON resu
 restriflow cloud logout                      # sign out here and in the desktop app
 ```
 
+### Project knowledge
+
+One set of knowledge per workspace (product, architecture, conventions, published specs and contracts, product flows, API list), so every agent works from the same facts.
+
+```bash
+restriflow knowledge pull                    # write .restriflow/knowledge/ and print its INDEX.md
+restriflow knowledge pull --workspace <id>   # first pull, when you belong to more than one workspace
+restriflow knowledge pull --hook             # also pull at the start of every Claude Code session
+```
+
+The files are read-only copies and are kept out of git. Change a page in the portal or with the `knowledge_save` tool. `--hook` adds a `SessionStart` hook to `.claude/settings.local.json`; other agents run the pull themselves.
+
 ### Stitchkit design
 
 ```

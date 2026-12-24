@@ -256,6 +256,8 @@ async function push(folder: string | undefined, flags: Flags): Promise<void> {
   const credentials = await signedIn()
   const items = (await readKitFolder(folder)).sort((a, b) => ORDER[a.kind] - ORDER[b.kind])
   const workspaceId = flags.scope === 'workspace' ? { workspaceId: flags.workspace } : {}
+  // The server refuses a write from a session that has not read the guide.
+  await call(credentials, 'planning_guide', {})
   for (const item of items) {
     const appliesTo = item.appliesTo ? { appliesTo: item.appliesTo } : {}
     await call(credentials, 'kit_item_save', { scope: flags.scope, ...workspaceId, kind: item.kind, role: item.role, name: item.name, files: item.files, ...appliesTo })

@@ -275,7 +275,7 @@ export async function sendRequest(request: SyncRequest, workspace: StoredWorkspa
     statusText: response.statusText,
     url: shown(sanitizeUrl(response.url || url.toString())),
     durationMs: Date.now() - started,
-    headers: Object.fromEntries(Object.entries(responseHeaders).map(([name, value]) => [name, shown(isSensitiveName(name) ? maskSecret(value) : value)])),
+    headers: Object.fromEntries(Object.entries(responseHeaders).map(([name, value]) => [name, shown(isSensitiveName(name) ? maskSecret(value) : sanitizeUrl(value))])),
     body: shown(redactBody(text.length > maxBodyChars ? text.slice(0, maxBodyChars) : text)),
     bodyTruncated: text.length > maxBodyChars,
   }
